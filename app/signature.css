@@ -10,8 +10,8 @@
   --muted: #a7a6ab;
   --action: #ed9099;
   --action-ink: #241316;
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
   font-family: var(--font-ui);
 }
@@ -46,8 +46,8 @@ video{border-radius:8px;max-height:550px}
 .module{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:1px solid transparent;padding:7px 9px;min-height:46px}
 .module strong{letter-spacing:.045em;font-size:.74rem;font-weight:680}
 .module small{display:block;margin-top:2px;font-size:.68rem;font-weight:450}
-.glyph{color:color-mix(in srgb,var(--module-color) 55%,#94949a);flex:0 0 24px;display:grid;place-items:center;width:24px;height:24px}
-.glyph svg{width:19px;height:19px}
+.glyph{color:color-mix(in srgb,var(--module-color) 55%,#94949a);flex:0 0 30px;display:grid;place-items:center;width:30px;height:27px}
+.glyph svg{width:28px;height:25px}
 .module:hover:not(:disabled){background:#27272a;border-color:transparent}
 .module.active,.module.active:hover:not(:disabled){background:#303033;border-color:#39393c;color:var(--text)}
 .sidebar-foot{margin-top:auto;padding:13px 6px 0;border-top:1px solid var(--line);font: .65rem var(--mono);color:var(--muted)}
@@ -55,10 +55,24 @@ video{border-radius:8px;max-height:550px}
 .workspace{width:min(100%,1550px);margin:0 auto;padding:28px clamp(18px,3.3vw,52px);align-self:start}
 /* The section heading shares the same baseline in every tool. */
 .hero {
+  display: flex;
+  align-items: center;
+  gap: 13px;
   margin-bottom: 21px;
   padding-bottom: 15px;
   border-bottom: 1px solid var(--line-soft);
 }
+.hero-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 47px;
+  height: 47px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: color-mix(in srgb, var(--accent) 72%, #b0aeb1);
+}
+.hero-mark svg { width: 34px; height: 30px; }
 .hero h1 {
   margin: 0;
   color: var(--text);

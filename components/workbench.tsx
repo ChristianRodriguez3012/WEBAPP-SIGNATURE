@@ -11,18 +11,40 @@ import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
 
 const modules = [
-  { id: "takenote", name: "TAKENOTE", label: "Letras sincronizadas", color: "#b7a2ff", path: "M3 12h3l2-7 4 14 3-9 2 2h4" },
-  { id: "dropkit", name: "DROPKIT", label: "Video para YouTube", color: "#ffad72", path: "M4 6h16v12H4z M10 9l5 3-5 3z" },
-  { id: "sleeve", name: "SLEEVE", label: "Arte de portada", color: "#f69ac7", path: "M4 4h16v16H4z M4 16l5-5 4 4 2-2 5 5 M15 8h1" },
-  { id: "stamp", name: "STAMP", label: "Etiquetas de audio", color: "#f5d46f", path: "M4 6h8l8 8-6 6-8-8z M8 9h.01" },
-  { id: "index", name: "INDEX", label: "Catálogo y canal", color: "#74d5ee", path: "M4 6h16 M4 12h16 M4 18h16 M8 4v16" },
-  { id: "dealpack", name: "DEALPACK", label: "Paquetes de licencia", color: "#80dfb9", path: "M4 7l8-4 8 4v10l-8 4-8-4z M4 7l8 4 8-4 M12 11v10" },
-  { id: "level", name: "LEVEL", label: "Sonoridad y picos", color: "#a4b7ff", path: "M4 20v-5 M9 20V9 M14 20V4 M19 20V7" },
+  {
+    id: "takenote", name: "TAKENOTE", label: "Letras sincronizadas", initials: "TN", color: "#b7a2ff",
+    mark: "M3 7h11 M8.5 7v7l-2 3.5 4-1.5-2 4v4 M18 24V7l10 17V7",
+  },
+  {
+    id: "dropkit", name: "DROPKIT", label: "Video para YouTube", initials: "DK", color: "#ffad72",
+    mark: "M3.5 7.5h4a7.5 7.5 0 0 1 0 15h-4z M7.5 12l4.5 3-4.5 3z M19.5 7.5v15m0-7 9-8m-9 8 9 7",
+  },
+  {
+    id: "sleeve", name: "SLEEVE", label: "Arte de portada", initials: "SL", color: "#f69ac7",
+    mark: "M14.5 8H8.3C2.9 8 2.9 15 8.3 15h1.9c5.4 0 5.4 7 0 7H4 M20 7v16h10 M27 7h3v3",
+  },
+  {
+    id: "stamp", name: "STAMP", label: "Etiquetas de audio", initials: "ST", color: "#f5d46f",
+    mark: "M14 8H8c-5.5 0-5.5 7 0 7h1.5c5.5 0 5.5 7 0 7H4 M18 8h12 M24 8v16 M24 18h4l3 3-3 3h-4",
+  },
+  {
+    id: "index", name: "INDEX", label: "Catálogo y canal", initials: "IX", color: "#74d5ee",
+    mark: "M4 8h8 M8 8v14 M4 22h8 M17 8l11 14 M28 8 17 22 M4 26h10 M18 26h11",
+  },
+  {
+    id: "dealpack", name: "DEALPACK", label: "Paquetes de licencia", initials: "DP", color: "#80dfb9",
+    mark: "M3.5 7.5h4a7.5 7.5 0 0 1 0 15h-4z M20 24V7h7l4 4.5-4 4.5h-7 M20 7l4.5 3v6",
+  },
+  {
+    id: "level", name: "LEVEL", label: "Sonoridad y picos", initials: "LV", color: "#a4b7ff",
+    mark: "M4 7v17h9 M17 7l5.5 15L28 7 M17.5 24v2 M27.5 21v5 M31 17v9",
+  },
 ] as const;
 
-function ModuleIcon({ path }: { path: string }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d={path} />
+function ModuleMark({ module }: { module: (typeof modules)[number] }) {
+  return <svg viewBox="0 0 34 30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+    <title>{module.initials}</title>
+    <path d={module.mark} />
   </svg>;
 }
 
@@ -81,7 +103,7 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
         {modules.map(module => <button key={module.id} aria-current={selected === module.id ? "page" : undefined}
           style={{ "--module-color": module.color } as CSSProperties}
           className={selected === module.id ? "module active" : "module"} onClick={() => navigate(module.id)}>
-          <span className="glyph"><ModuleIcon path={module.path} /></span>
+          <span className="glyph"><ModuleMark module={module} /></span>
           <span><strong>{module.name}</strong><small>{module.label}</small></span>
         </button>)}
       </nav>
@@ -89,8 +111,11 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
     </aside>
     <main className="workspace">
       <header className="hero" key={selected}>
-        <h1>{current.name}</h1>
-        <p>{current.label}</p>
+        <div className="hero-mark"><ModuleMark module={current} /></div>
+        <div>
+          <h1>{current.name}</h1>
+          <p>{current.label}</p>
+        </div>
       </header>
       {modules.map(module => <div className="module-work" key={module.id} hidden={selected !== module.id}>{content[module.id]}</div>)}
     </main>

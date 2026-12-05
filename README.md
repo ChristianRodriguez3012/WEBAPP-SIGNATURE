@@ -2,6 +2,8 @@
 
 Music workflow tools. Siete herramientas para preparar beats y lanzamientos desde tu equipo.
 
+La interfaz usa San Francisco en Apple y también reconoce las familias locales SF Pro Text, SF Pro Display y SF Pro. En Windows usa Segoe UI cuando esas fuentes no están disponibles.
+
 ## 1. Arrancar en Windows
 
 1. Instala [Node.js 24 LTS con npm](https://nodejs.org/) y extrae el ZIP en una carpeta local.
