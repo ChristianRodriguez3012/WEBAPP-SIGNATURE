@@ -1,41 +1,46 @@
 # SIGNATURE
 
-Music workflow tools. Siete módulos de producción musical que se ejecutan desde tu navegador.
+Music workflow tools. Siete herramientas para preparar beats y lanzamientos desde tu equipo.
 
 ## 1. Arrancar en Windows
 
 1. Instala [Node.js 24 LTS con npm](https://nodejs.org/) y extrae el ZIP en una carpeta local.
-2. Para renderizar MP4, etiquetar audio o medir sonoridad, instala una [compilación de FFmpeg para Windows](https://ffmpeg.org/download.html#build-windows) con H.264 (libx264), AAC y ffprobe. Añade sus ejecutables a PATH o configura sus rutas en `.env.local`. Los módulos manuales funcionan sin FFmpeg.
-3. Haz doble clic en `start-local.bat`. El primer arranque necesita Internet para instalar dependencias desde `package-lock.json`. El lanzador comprueba los requisitos y abre [http://localhost:3000](http://localhost:3000) cuando responde. Puedes abrir la URL manualmente si tu equipo bloquea la apertura automática.
+2. Instala una [compilación de FFmpeg](https://ffmpeg.org/download.html#build-windows) con ffprobe, libx264, AAC y libmp3lame. Añade los ejecutables a PATH o indica sus rutas en `.env.local`. FFmpeg se usa para renderizar video, crear la copia ligera de TAKENOTE, etiquetar audio y medir sonoridad.
+3. Haz doble clic en `start-local.bat`. El primer arranque descarga dependencias fijadas en `package-lock.json`. Si el navegador no abre automáticamente, visita http://localhost:3000.
 4. Mantén abierta la ventana de comandos. Para detener el servidor, pulsa **Ctrl+C** y confirma si Windows lo solicita.
 
-## 2. Configurar Gemini (opcional)
+## 2. Activar Gemini
 
-1. Copia `.env.example` como `.env.local` desde la raíz del proyecto.
-2. Crea una [clave de Gemini API](https://aistudio.google.com/apikey), ponla en `GEMINI_API_KEY` y reinicia el servidor. La clave se lee solo en el servidor. La disponibilidad y cuota dependen de tu cuenta y del modelo.
-3. Puedes cambiar por separado `GEMINI_TEXT_MODEL`, `GEMINI_IMAGE_MODEL` y `GEMINI_TRANSCRIPTION_MODEL`. Los modelos por defecto proceden de los [ejemplos del SDK oficial](https://github.com/googleapis/js-genai) y del [ejemplo oficial de audio](https://github.com/google-gemini/cookbook/blob/main/quickstarts/Audio.ipynb).
-4. TAKENOTE te pide autorización antes de enviar el audio a Gemini Files API. SIGNATURE valida el formato y la duración antes de enviarlo y solicita eliminar el archivo al terminar. Gemini gestiona la caducidad si el borrado falla. El modo manual mantiene el audio en tu equipo.
+1. Copia `.env.example` como `.env.local`. Añade una [clave de Google AI Studio](https://aistudio.google.com/apikey) en `GEMINI_API_KEY` y reinicia SIGNATURE.
+2. Puedes cambiar los modelos de texto, imagen y transcripción por separado. La disponibilidad y cuota dependen de tu cuenta. [Ejemplos del SDK oficial](https://github.com/googleapis/js-genai)
+3. TAKENOTE pide consentimiento. Si el audio supera el límite de envío a Gemini, SIGNATURE crea un MP3 mono de 64 kb/s en tu equipo y envía esa copia. Solicita eliminar el archivo remoto al terminar. La caducidad depende de Gemini si falla el borrado.
+4. Si ya usabas `.env.local` con límites anteriores, actualiza solo esas variables con los valores del nuevo `.env.example` o quítalas para usar los valores por defecto. Conserva las claves en tu equipo.
 
-## 3. Usar los módulos
+## 3. Conectar el canal de YouTube
 
-1. **TAKENOTE**. Escucha WAV/MP3, transcribe con Gemini o pega la letra y ajusta las marcas `[mm:ss.xx]`. Descarga TXT y LRC. Revisa los tiempos y las observaciones que devuelva el proveedor.
-2. **DROPKIT**. Elige audio y portada, corrige los datos extraídos del nombre y prepara metadatos localmente o con Gemini. Puedes copiar cada campo o el conjunto. Renderiza un MP4 H.264/AAC de 720p. Sube el archivo en YouTube Studio.
-3. **SLEEVE**. Escribe el nombre o importa el título de DROPKIT. Edita el prompt, elige 1:1 o 16:9 y descarga la portada PNG/JPG que devuelva Gemini.
-4. **STAMP**. Descarga una copia etiquetada. Para MP3 usa ID3v2.3. Para WAV PCM escribe las etiquetas compatibles y ofrece JSON lateral y una copia aparte de la portada. El original se lee sin sobrescribirlo.
-5. **INDEX**. Busca, filtra y edita tu catálogo en el almacenamiento de este navegador. Usa exportación e importación JSON como copia de seguridad. Las importaciones agregan registros nuevos y conservan los existentes. El estado de publicación se registra manualmente.
-6. **DEALPACK**. Ingresa tus términos, los datos de la licencia y los archivos. Descarga un PDF sin firma o un ZIP con el documento y los archivos originales. Usa texto latino sin emojis para el PDF.
-7. **LEVEL**. Mide WAV PCM con FFmpeg EBU R128. Aplica una ganancia fija limitada por el techo dBTP, escucha ambas versiones con la opción de igualar ganancia y exporta PCM de 24 bits. El indicador de escala completa avisa de posible clipping. La lectura de corto plazo usa la última ventana de tres segundos. El indicador queda vacío cuando esa ventana es silenciosa o el archivo es demasiado corto. El perfil experimental Antian interpreta «−2» como techo de **−2 dBTP**, con objetivo editable de −14 LUFS. Son valores de trabajo, y el volumen de reproducción varía según la plataforma y el contexto.
+1. Habilita **YouTube Data API v3** en un proyecto de Google Cloud. Configura la pantalla de consentimiento y, si el proyecto está en pruebas, añade tu cuenta como usuario de prueba.
+2. Crea un **cliente OAuth de tipo aplicación web**. Registra exactamente `http://localhost:3000/api/youtube/callback` como URI de redirección. Si cambias el puerto, registra la URL correspondiente y actualiza `YOUTUBE_REDIRECT_URI`.
+3. Guarda `YOUTUBE_CLIENT_ID` y `YOUTUBE_CLIENT_SECRET` en `.env.local`. Reinicia, abre SIGNATURE con el mismo host y puerto, ve a **INDEX → Conectar YouTube** y completa el consentimiento de Google.
+4. INDEX usa `youtube.readonly` y conserva la sesión en memoria hasta que caduque o cierres el servidor. La tabla muestra el canal, visibilidad, fechas y vistas. Para modificar un video, abre **Editar en Studio**. El catálogo local sigue disponible dentro de INDEX. [Guía de OAuth de Google](https://developers.google.com/identity/protocols/oauth2/web-server)
 
-## 4. Límites y archivos
+## 4. Usar los módulos
 
-1. Audio WAV PCM/MP3 de hasta 32 MiB y 300 segundos, mono o estéreo en FFmpeg. Transcripción de hasta 12 MiB. Portadas JPG/PNG de hasta 8 MiB y 16 megapíxeles en FFmpeg. Los límites son configurables a la baja en `.env.local`.
-2. DEALPACK admite hasta 30 adjuntos con un total de 64 MiB. INDEX importa JSON de hasta 1 MiB. Estos topes acotan el uso de memoria. El rendimiento depende del equipo y del formato.
-3. Con archivos personales, usa localhost. FFmpeg trabaja en temporales de tu equipo y los limpia al finalizar. Las descargas son locales y los originales se conservan. Gemini recibe únicamente el texto solicitado y, con tu autorización, el audio de TAKENOTE.
-4. Las entradas y resultados de cada módulo se conservan al navegar entre herramientas durante la sesión. INDEX persiste entre recargas. Descarga tus resultados antes de cerrar o recargar la página.
-5. OAuth de YouTube y la edición de publicaciones remotas quedan fuera de esta versión. Los módulos locales siguen disponibles.
+1. **TAKENOTE**. Carga WAV o MP3, elige idioma y transcribe, o pega tu letra. El reproductor sigue las líneas y resalta palabras si tienen marcas. En el editor puedes corregir `[mm:ss.xx]` por línea y `<mm:ss.xx>` por palabra. Ajusta las marcas aproximadas de Gemini y exporta TXT, LRC normal o LRC por palabra.
+2. **DROPKIT**. Selecciona audio y portada o importa una de SLEEVE. Revisa la ficha detectada en el nombre y, si quieres, aplica sugerencias de Gemini de forma individual. «Completar con mis datos» arma el borrador usando la ficha actual. Exporta H.264 en 720p o 1080p con AAC-LC a 48 kHz, 384 kb/s en estéreo o 192 kb/s en mono. YouTube puede volver a codificar la subida. [Ajustes recomendados de YouTube](https://support.google.com/youtube/answer/1722171)
+3. **SLEEVE**. Selecciona un archivo para leer solo su nombre o importa la ficha de DROPKIT. Añade hasta tres referencias de artistas, género y clima visual. Puedes elegir dirección artística o proponer un retrato híbrido estilizado. Genera y edita el prompt. Puedes generar y descargar arte 1:1 o 16:9. Las referencias inspiran la imagen y el prompt evita copiar portadas o logotipos. Las portadas generadas quedan disponibles en DROPKIT y STAMP durante la sesión.
+4. **STAMP**. Etiqueta una copia WAV o MP3 con datos manuales o de DROPKIT. Importa una portada de SLEEVE. MP3 admite portada e ID3v2.3; para WAV guarda los campos adicionales en el JSON lateral y la portada por separado.
+5. **INDEX**. Conecta YouTube para consultar tu canal o abre la sección de catálogo local para registrar beats, editar borradores y exportar una copia de seguridad.
+6. **DEALPACK**. Elige una plantilla MP3, WAV, con stems o exclusiva. Las plantillas aportan un formato y temas para rellenar. Tú aportas los términos. Selecciona precio, moneda y archivos. Gemini puede sugerir mejoras de escritura en la ficha para que tú las apliques; el precio, moneda y términos permanecen bajo tu control. Exporta PDF o ZIP.
+7. **LEVEL**. Analiza un WAV para ver el gráfico de sonoridad y los picos. Ajusta el objetivo en LUFS y el techo en dBTP, compara a ganancia igualada y descarga WAV PCM de 24 bits. El perfil experimental Antian parte de un techo de −2 dBTP. Los valores son objetivos de trabajo. La plataforma de reproducción puede ajustar el nivel.
 
-## 5. Desarrollo
+## 5. Límites y archivos grandes
 
-1. Ejecuta `npm ci` y `npm run dev`. Para los procesos FFmpeg en Linux o macOS, usa `SIGNATURE_LOCAL_MEDIA=1 npm run dev -- --hostname 127.0.0.1`. El servidor local acepta únicamente solicitudes con host localhost o 127.0.0.1 para FFmpeg.
-2. Ejecuta `npm run typecheck` y `npm run build` para verificar el proyecto.
-3. Los adaptadores de IA y FFmpeg están en `lib/`. Los manejadores HTTP están en `app/api/`. El procesamiento de archivos grandes necesita el servidor local. Un eventual despliegue requiere sustituir este transporte para trabajos remotos y configurar autenticación y límites de acceso para IA.
+1. Audio de hasta **180 MiB y 15 minutos** por archivo. Los procesos FFmpeg aceptan WAV PCM o MP3 mono/estéreo. Las portadas admiten **24 MiB y 36 megapíxeles**. TAKENOTE admite una copia para Gemini de hasta **12 MiB**.
+2. DEALPACK permite hasta **30 adjuntos** y ofrece presupuestos de **150 MiB, 1 GiB o 2 GiB**. Para ZIP de más de 128 MiB usa **Chrome o Edge en localhost**. El servidor escribe archivos temporales en disco y guarda el ZIP por flujo. Deja espacio para los adjuntos temporales, el ZIP temporal y la copia final.
+3. Para archivos personales usa localhost. Los procesos locales conservan los originales. Descarga los resultados antes de recargar. INDEX conserva el catálogo local en el navegador.
+4. Si un proceso falla, revisa el límite indicado, el formato, la instalación de FFmpeg y el espacio disponible. El rendimiento depende de tu equipo.
+
+## 6. Desarrollo
+
+1. Ejecuta `npm ci` y `npm run dev`. Para archivos grandes en Linux/macOS usa `SIGNATURE_LOCAL_MEDIA=1 npm run dev -- --hostname localhost --port 3000`.
+2. Ejecuta `npm run typecheck` y `npm run build`. Los adaptadores están en `lib/` y los manejadores en `app/api/`. Los endpoints de medios grandes y OAuth están habilitados solo para localhost.

@@ -9,22 +9,28 @@ import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from
 type Limits = typeof defaults;
 const { references: _references, ...stampLabels } = metadataLabels;
 
-export function Stamp({ limits, imported }: { limits: Limits; imported: Fields }) {
+export function Stamp({ limits, imported, coverFromSleeve }: { limits: Limits; imported: Fields; coverFromSleeve?: File }) {
   const [audio, setAudio] = useState<File>();
   const [cover, setCover] = useState<File>();
   const [values, setValues] = useState(() => emptyFields(stampLabels));
   const job = useJob();
   const wav = audio && /\.wav$/i.test(audio.name);
+  const coverUrl = useBlobUrl(cover);
   return <div className="columns">
-    <Panel title="Archivo y formato">
+    <Panel title="Archivo y portada">
+      <div className="cover-preview">{coverUrl ? <img src={coverUrl} alt="Portada para las etiquetas" /> :
+        <div className="cover-empty"><span aria-hidden="true">◇</span><span>Portada del lanzamiento</span></div>}</div>
       <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={setAudio} />
       <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} disabled={job.busy} onFile={setCover} />
+      <button disabled={!coverFromSleeve || job.busy} onClick={() => setCover(coverFromSleeve)}>Usar portada de SLEEVE</button>
       <p>{wav ? "WAV PCM: título, productor y género. BPM, tonalidad y referencia de portada se guardan en JSON." :
         "MP3: título, productor, género, BPM, tonalidad y portada mediante ID3v2.3."}</p>
       <p>La copia usa el sufijo «-stamp». Los datos adjuntos se guardan como archivos aparte.</p>
       <Status {...job} />
     </Panel>
-    <Panel title="Etiquetas">
+    <Panel title="Ficha de etiquetas">
+      <header className="track-facts"><div><small>{wav ? "WAV PCM" : "ID3 · MP3"}</small><h3>{values.title || audio?.name || "Tu siguiente beat"}</h3></div>
+        {values.genre && <span>{values.genre}</span>}</header>
       <button disabled={!imported.title} onClick={() => setValues({ ...values, ...imported })}>Importar de DROPKIT</button>
       <CodeFields labels={stampLabels} values={values} update={setValues} />
       <div className="actions">
@@ -44,11 +50,37 @@ export function Stamp({ limits, imported }: { limits: Limits; imported: Fields }
   </div>;
 }
 
-type Metrics = { integrated: number; short: number | null; sample: number; truePeak: number; range: number | null; fullScale: boolean };
+type Metrics = { series?: [number, number | null][]; integrated: number; short: number | null; sample: number; truePeak: number; range: number | null; fullScale: boolean };
 const measurements = [
   ["Integrado", "integrated", "LUFS"], ["Últimos 3 segundos", "short", "LUFS"],
   ["Pico de muestra", "sample", "dBFS"], ["Pico verdadero", "truePeak", "dBTP"], ["Rango", "range", "LU"],
 ] as const;
+
+function LoudnessChart({ series }: { series?: [number, number | null][] }) {
+  const width = 520, height = 140, xStart = 42, yStart = 14;
+  const end = series?.at(-1)?.[0] || 1;
+  const chartX = (seconds: number) => xStart + (width - xStart - 10) * seconds / end;
+  const chartY = (value: number) => yStart + (height - yStart - 27) * Math.max(0, Math.min(1, -value / 60));
+  let breaks = true;
+  const path = series?.map(([time, value]) => {
+    if (value === null) { breaks = true; return ""; }
+    const command = breaks ? "M" : "L";
+    breaks = false;
+    return command + chartX(time).toFixed(1) + " " + chartY(value).toFixed(1);
+  }).join("");
+  return <div className="chart">
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Sonoridad de corto plazo en LUFS a lo largo de la canción">
+      {[0, -15, -30, -45, -60].map(value => <g key={value}>
+        <text x="5" y={chartY(value) + 4} fill="var(--muted)" fontSize="10">{value}</text>
+        <line x1={xStart} x2={width - 10} y1={chartY(value)} y2={chartY(value)} stroke="var(--line)" />
+      </g>)}
+      <text x={xStart} y={height - 3} fill="var(--muted)" fontSize="10">0 s</text>
+      {series && <text x={width - 45} y={height - 3} fill="var(--muted)" fontSize="10">{Math.round(end)} s</text>}
+      {path && <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
+    </svg>
+    <small>{path ? "Sonoridad en ventanas de 3 s · LUFS" : "Analiza un WAV para ver su curva de sonoridad."}</small>
+  </div>;
+}
 
 function Comparison({ original, copy, gain }: { original: string; copy: string; gain: number }) {
   const main = useRef<HTMLAudioElement>(null);
@@ -84,6 +116,7 @@ export function Level({ limits }: { limits: Limits }) {
         if (!audio) throw new Error("Selecciona un WAV PCM mono o estéreo.");
         setMetrics(await (await media("measure", audio)).json());
       })}>Analizar WAV</button>
+      <LoudnessChart series={metrics?.series} />
       <dl className="meters">{measurements.map(([label, key, unit]) => <div key={key}>
         <dt>{label}</dt><dd>{metrics?.[key] == null ? "—" : metrics[key].toFixed(1) + " " + unit}</dd>
       </div>)}</dl>
@@ -102,6 +135,7 @@ export function Level({ limits }: { limits: Limits }) {
         <Field label="Objetivo LUFS"><input type="number" min="-36" max="-2" step="0.1" value={target} onChange={event => { setTarget(event.target.value); setProfile("custom"); }} /></Field>
         <Field label="Techo dBTP"><input type="number" min="-12" max="0" step="0.1" value={ceiling} onChange={event => { setCeiling(event.target.value); setProfile("custom"); }} /></Field>
       </div>
+      <p>LUFS indica qué tan fuerte se percibe el tema. El techo dBTP limita el pico al exportar.</p>
       <p>Ganancia fija, limitada por el techo de pico verdadero. La sonoridad final puede quedar por debajo del objetivo. La reproducción depende de la plataforma y del contexto.</p>
       <div className="actions">
         <button className="primary" disabled={job.busy} onClick={() => job.run("Generando WAV de 24 bits…", async () => {

@@ -59,6 +59,11 @@ export function CodeFields({ labels, values, update, readOnly }: {
   </div>;
 }
 
+function shortDuration(seconds: number) {
+  const total = Math.round(seconds);
+  return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+}
+
 export function FilePicker({ label, kind, limit, durationLimit, file, onFile, disabled }: {
   label: string; kind: "audio" | "image" | "wav"; limit: number; durationLimit?: number;
   file?: File; disabled?: boolean; onFile: (file: File, duration?: number) => void;
@@ -66,33 +71,40 @@ export function FilePicker({ label, kind, limit, durationLimit, file, onFile, di
   const [message, setMessage] = useState("");
   const [duration, setDuration] = useState<number>();
   const selected = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
   const accept = { audio: ".wav,.mp3", image: ".jpg,.jpeg,.png", wav: ".wav" }[kind];
+  const formats = { audio: "WAV o MP3", image: "PNG o JPG", wav: "WAV" }[kind];
+
+  async function select(next?: File) {
+    if (!next || input.current?.disabled) return;
+    const current = ++selected.current;
+    setMessage("Validando archivo…");
+    try {
+      const pattern = kind === "image" ? /\.(png|jpe?g)$/i : kind === "wav" ? /\.wav$/i : /\.(wav|mp3)$/i;
+      fileCheck(next, pattern, limit);
+      const seconds = kind === "image" ? undefined : await durationOf(next);
+      if (seconds && durationLimit && seconds > durationLimit) throw new Error("Duración superior a " + shortDuration(durationLimit) + ".");
+      if (selected.current !== current) return;
+      setMessage("");
+      if (input.current?.disabled) return;
+      setDuration(seconds);
+      onFile(next, seconds);
+    } catch (error) {
+      if (selected.current === current) setMessage((error as Error).message);
+    }
+  }
+
   return <div className="picker">
-    <Field label={label}>
-      <input type="file" accept={accept} disabled={disabled} onChange={async event => {
-        const input = event.currentTarget;
-        const next = input.files?.[0];
-        input.value = "";
-        if (!next) return;
-        const current = ++selected.current;
-        setMessage("Validando archivo…");
-        try {
-          const pattern = kind === "image" ? /\.(png|jpe?g)$/i : kind === "wav" ? /\.wav$/i : /\.(wav|mp3)$/i;
-          fileCheck(next, pattern, limit);
-          const seconds = kind === "image" ? undefined : await durationOf(next);
-          if (seconds && durationLimit && seconds > durationLimit) throw new Error("Duración superior a " + durationLimit + " segundos.");
-          if (selected.current !== current) return;
-          setMessage("");
-          if (input.disabled) return;
-          setDuration(seconds);
-          onFile(next, seconds);
-        } catch (error) {
-          if (selected.current === current) setMessage((error as Error).message);
-        }
-      }} />
-    </Field>
-    <small>{accept.replaceAll(".", "").toUpperCase()} · hasta {limit} MiB{durationLimit ? " · " + durationLimit + " s" : ""}</small>
-    {file && <p className="filename">{file.name}{duration ? " · " + duration.toFixed(1) + " s" : ""}</p>}
+    <label className="drop-zone" onDragOver={event => event.preventDefault()} onDrop={event => {
+      event.preventDefault();
+      void select(event.dataTransfer.files[0]);
+    }}>
+      <input ref={input} className="picker-input" type="file" aria-label={label} accept={accept} disabled={disabled}
+        onChange={event => { const next = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void select(next); }} />
+      <span className="drop-icon" aria-hidden="true">↑</span>
+      <span><strong>{label}</strong><small>{formats} · hasta {limit} MiB{durationLimit ? " · " + shortDuration(durationLimit) : ""}</small></span>
+    </label>
+    {file && <p className="filename">{file.name}{duration ? " · " + shortDuration(duration) : ""}</p>}
     {message && <p role="status">{message}</p>}
   </div>;
 }

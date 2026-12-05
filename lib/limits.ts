@@ -1,5 +1,5 @@
 export const MiB = 1024 * 1024;
-export const defaults = { audio: 32, image: 8, transcription: 12, duration: 300, pack: 64 };
+export const defaults = { audio: 180, image: 24, transcription: 12, duration: 900, pack: 2048 };
 
 export function getLimits() {
   const names = {

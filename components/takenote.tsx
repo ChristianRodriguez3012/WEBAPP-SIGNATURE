@@ -1,0 +1,158 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { basename, download, media, request, textFile } from "../lib/client-media";
+import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
+import { cleanLrc, formatMark, hasLineTime, lyricLanguages, parseLyrics } from "../lib/lyrics";
+import { MiB, type defaults } from "../lib/limits";
+import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import { AiMark, GeminiSetup } from "./studio-ui";
+
+export function Takenote({ limits, geminiReady }: { limits: typeof defaults; geminiReady: boolean }) {
+  const [audio, setAudio] = useState<File>();
+  const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
+  const [consent, setConsent] = useState(false);
+  const [language, setLanguage] = useState("auto");
+  const [mode, setMode] = useState<"lyrics" | "edit" | "notes">("lyrics");
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [copyState, setCopyState] = useState("");
+  const player = useRef<HTMLAudioElement>(null);
+  const activeRef = useRef<HTMLButtonElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const job = useJob();
+  const audioUrl = useBlobUrl(audio);
+  const name = audio ? basename(audio.name) : "letra";
+  const lines = useMemo(() => parseLyrics(values.lrc, values.lyrics), [values.lrc, values.lyrics]);
+  const active = lines.reduce((found, line, index) => line.time !== null && line.time <= time ? index : found, -1);
+
+  useEffect(() => {
+    const line = activeRef.current;
+    const viewport = stage.current;
+    if (!line || !viewport) return;
+    const top = line.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    viewport.scrollTo({ top: Math.max(0, top - viewport.clientHeight * 0.34), behavior: reduced ? "instant" : "smooth" });
+  }, [active, mode]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let animation = 0;
+    let last = 0;
+    function track(now: number) {
+      if (player.current && now - last >= 33) {
+        last = now;
+        setTime(player.current.currentTime);
+      }
+      animation = requestAnimationFrame(track);
+    }
+    animation = requestAnimationFrame(track);
+    return () => cancelAnimationFrame(animation);
+  }, [playing]);
+
+  function changeAudio(file: File) {
+    setAudio(file);
+    setConsent(false);
+    setTime(0);
+    setPlaying(false);
+  }
+
+  async function transcribe() {
+    if (!audio || !consent) throw new Error("Selecciona un audio y autoriza el envío.");
+    const form = new FormData();
+    if (audio.size > limits.transcription * MiB) {
+      const compact = await (await media("prepare", audio)).blob();
+      form.set("audio", compact, "voz.mp3");
+    } else form.set("audio", audio);
+    form.set("consent", "yes");
+    form.set("language", language);
+    const result: { values: Fields; notice: string } = await (await request("ai", form)).json();
+    if (result.values.lyrics.trim()) {
+      setValues(result.values);
+      setMode("lyrics");
+    } else {
+      setValues(previous => ({ ...previous, language: previous.language || result.values.language,
+        notes: [previous.notes, result.values.notes].filter(Boolean).join("\n") }));
+    }
+    return result.notice || "Letra lista. Puedes ajustar las marcas de Gemini en el editor.";
+  }
+
+  return <div className="takenote-layout">
+    <div className="stack">
+      <Panel title="Audio de origen">
+        <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={changeAudio} />
+        {audioUrl && <div className="transport">
+          <audio src={audioUrl} controls ref={player} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
+            onSeeked={event => setTime(event.currentTarget.currentTime)} />
+          <span className="timecode">{formatMark(time)}</span>
+        </div>}
+      </Panel>
+      <Panel title="Transcripción">
+        <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value)}>
+          {Object.entries(lyricLanguages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></Field>
+        {geminiReady ? <>
+          <label className="check"><input type="checkbox" disabled={job.busy || !audio} checked={consent} onChange={event => setConsent(event.target.checked)} />
+            Autorizo enviar a Gemini el audio de transcripción{audio && audio.size > limits.transcription * MiB ? " como copia ligera creada en mi equipo" : ""}.</label>
+          <button className="primary ai-action" disabled={job.busy || !audio || !consent}
+            onClick={() => job.run("Preparando audio y marcas de tiempo…", transcribe)}><AiMark /> Transcribir</button>
+        </> : <GeminiSetup />}
+        <Status {...job} />
+      </Panel>
+    </div>
+    <section className="panel lyric-room" aria-label="Letra sincronizada">
+      <header className="lyric-toolbar">
+        <div className="segmented" aria-label="Vista de la letra">
+          {([["lyrics", "Reproductor"], ["edit", "Editar letra"], ["notes", "Observaciones"]] as const).map(([key, label]) =>
+            <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}>{label}</button>)}
+        </div>
+        <button className="quiet" disabled={!values.lyrics.trim() && !values.lrc.trim()} onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(Object.entries(transcriptionLabels).filter(([key]) => values[key]?.trim())
+              .map(([key, label]) => label + "\n" + values[key]).join("\n\n"));
+            setCopyState("Copiado");
+          } catch { setCopyState("Abre Editar letra para copiar manualmente."); }
+        }}>Copiar todo</button>
+        <span role="status" className="copy-feedback">{copyState}</span>
+      </header>
+      <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
+      {mode !== "notes" && <div className="lyric-stage" ref={stage}>
+        {lines.length ? lines.map((line, index) => {
+          const current = index === active;
+          return <button key={index} ref={current ? activeRef : undefined}
+            className={"lyric-line" + (current ? " current" : "") + (line.time === null ? " untimed" : "")}
+            aria-current={current ? "true" : undefined}
+            onClick={() => { if (player.current && line.time !== null) { player.current.currentTime = line.time; setTime(line.time); } }}>
+            {line.words.map((word, position) => <span key={position}
+              className={current && word.time !== null && word.time <= time ? "spoken" : ""}>{word.text}</span>)}
+          </button>;
+        }) : <div className="lyric-empty"><div className="lyric-pulse" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+          <h2>Tu letra, en movimiento</h2>
+          <p>Carga un tema y transcríbelo. Si ya tienes la letra, pégala para empezar a marcar los tiempos.</p>
+          <button onClick={() => setMode("edit")}>Pegar letra</button>
+        </div>}
+      </div>}
+      {mode === "edit" && <div className="lyric-editor">
+        <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={setValues} readOnly={job.busy} />
+        <div className="actions"><button disabled={job.busy} onClick={() => setValues(previous => ({
+          ...previous, lrc: previous.lrc + (previous.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
+        }))}>Añadir marca a {formatMark(time)}</button></div>
+        <p>Usa [mm:ss.xx] para una línea y &lt;mm:ss.xx&gt; delante de una palabra. Puedes abrir el reproductor para revisar los cambios.</p>
+      </div>}
+      {mode === "notes" && <div className="lyric-editor">
+        <CodeFields labels={{ language: "Idioma detectado", notes: "Observaciones" }} values={values} update={setValues} readOnly={job.busy} />
+        <p>Las marcas de Gemini son aproximadas y se pueden corregir.</p>
+      </div>}
+      </div>
+      <footer className="lyric-footer">
+        <button disabled={!values.lyrics.trim()} onClick={() => download(textFile(values.lyrics), name + ".txt")}>TXT ↓</button>
+        <button disabled={!values.lrc.trim() || job.busy} onClick={() => job.run("Validando marcas…", () => {
+          const lines = values.lrc.split("\n").filter(line => line.trim());
+          if (lines.some(line => !hasLineTime(line))) throw new Error("Añade una marca [mm:ss.xx] al inicio de cada línea.");
+          download(textFile(cleanLrc(values.lrc)), name + ".lrc");
+        })}>LRC ↓</button>
+        <button disabled={!/<\d{2,}:/.test(values.lrc) || job.busy} onClick={() => download(textFile(values.lrc), name + "-palabras.lrc")}>LRC por palabra ↓</button>
+      </footer>
+    </section>
+  </div>;
+}

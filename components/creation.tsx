@@ -1,152 +1,199 @@
 "use client";
 
-import { useState } from "react";
-import { basename, download, media, request, textFile } from "../lib/client-media";
-import { emptyFields, extractName, metadataLabels, sleeveLabels, transcriptionLabels, youtubeDraft, youtubeLabels } from "../lib/fields";
-import type { Fields } from "../lib/fields";
-import { MiB, type defaults } from "../lib/limits";
+import { useCallback, useEffect, useState } from "react";
+import { basename, download, media, request } from "../lib/client-media";
+import { emptyFields, extractName, metadataLabels, sleeveLabels, youtubeDraft, youtubeLabels, type Fields } from "../lib/fields";
+import type { defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import { AiMark, Chips, GeminiSetup, Review } from "./studio-ui";
 
 type Limits = typeof defaults;
+type SharedProps = { coverFromSleeve?: File; geminiReady: boolean };
+const genres = ["Trap", "Hip-hop", "R&B", "Drill", "Reggaetón", "Afrobeat"];
+const moods = ["Nocturna", "Melancólica", "Energética", "Cinematográfica", "Etérea"];
 
-export function Takenote({ limits }: { limits: Limits }) {
-  const [audio, setAudio] = useState<File>();
-  const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
-  const [consent, setConsent] = useState(false);
-  const job = useJob();
-  const audioUrl = useBlobUrl(audio);
-  const name = audio ? basename(audio.name) : "letra";
-  return <div className="columns">
-    <Panel title="Audio de origen">
-      <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={file => { setAudio(file); setConsent(false); }} />
-      {audioUrl && <audio src={audioUrl} controls />}
-      <label className="check"><input type="checkbox" disabled={job.busy} checked={consent} onChange={event => setConsent(event.target.checked)} />
-        Autorizo enviar este audio a Gemini para transcribirlo.</label>
-      <p>La transcripción admite hasta {limits.transcription} MiB. Requiere Gemini. El modo manual mantiene el audio en tu equipo.</p>
-      <button className="primary" disabled={job.busy} onClick={() => job.run("Transcribiendo…", async () => {
-        if (!audio || audio.size > limits.transcription * MiB || !consent) throw new Error("Selecciona un audio dentro del límite y autoriza el envío.");
-        const form = new FormData();
-        form.set("audio", audio);
-        form.set("consent", "yes");
-        const data: { values: Fields; notice: string } = await (await request("ai", form)).json();
-        if (data.values.lyrics.trim()) setValues(data.values);
-        else setValues(previous => ({
-          ...previous, language: previous.language || data.values.language,
-          notes: [previous.notes, data.values.notes].filter(Boolean).join("\n"),
-        }));
-        return data.notice || "Transcripción lista para editar.";
-      })}>Transcribir con IA</button>
-      <Status {...job} />
-    </Panel>
-    <Panel title="Letra y sincronización">
-      <CodeFields labels={transcriptionLabels} values={values} update={setValues} readOnly={job.busy} />
-      <p>Ajusta las marcas como [00:12.34] al inicio de cada línea.</p>
-      <div className="actions">
-        <button disabled={!values.lyrics.trim()} onClick={() => download(textFile(values.lyrics), name + ".txt")}>Descargar TXT</button>
-        <button disabled={!values.lrc.trim() || job.busy} onClick={() => job.run("Validando marcas…", () => {
-          const lines = values.lrc.split("\n").filter(line => line.trim());
-          if (lines.some(line => !/^\[\d{2,}:[0-5]\d(?:\.\d{1,3})?\]/.test(line.trim()))) throw new Error("Añade una marca [mm:ss.xx] válida a cada línea del LRC.");
-          download(textFile(values.lrc), name + ".lrc");
-        })}>Descargar LRC</button>
-      </div>
-    </Panel>
-  </div>;
-}
-
-export function Dropkit({ limits, share }: { limits: Limits; share: (fields: Fields) => void }) {
+export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleeve }: SharedProps & {
+  limits: Limits; share: (fields: Fields) => void; openSleeve: (fields: Fields) => void;
+}) {
   const [audio, setAudio] = useState<File>();
   const [cover, setCover] = useState<File>();
   const [data, setData] = useState(() => emptyFields(metadataLabels));
   const [outputs, setOutputs] = useState(() => emptyFields(youtubeLabels));
   const [source, setSource] = useState("");
-  const [video, setVideo] = useState<{ blob: Blob; name: string }>();
+  const [suggested, setSuggested] = useState<Fields>();
+  const [quality, setQuality] = useState("1080");
+  const [video, setVideo] = useState<{ blob: Blob; name: string; audio: File; cover: File; quality: string }>();
+  const coverUrl = useBlobUrl(cover);
   const videoUrl = useBlobUrl(video?.blob);
+  const currentVideo = video?.audio === audio && video?.cover === cover && video?.quality === quality;
   const renderJob = useJob();
   const nameJob = useJob();
   const youtubeJob = useJob();
-  return <div className="columns">
+
+  function selectAudio(file: File) {
+    const draft = extractName(file.name);
+    setAudio(file);
+    setData(draft);
+    setSuggested(undefined);
+    setSource("Datos reconocidos en el nombre del archivo");
+  }
+  return <div className="release-layout">
     <div className="stack">
-      <Panel title="Audio y portada">
-        <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={renderJob.busy || nameJob.busy} onFile={file => {
-          setAudio(file);
-          setData(extractName(file.name));
-          setSource("Extraído del nombre. Revisa los campos vacíos o ambiguos.");
-        }} />
-        <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} disabled={renderJob.busy} onFile={setCover} />
-        <div className="actions">
-          <button className="primary" disabled={renderJob.busy} onClick={() => renderJob.run("Renderizando MP4…", async () => {
-            if (!audio || !cover) throw new Error("Selecciona audio y portada.");
-            const blob = await (await media("video", audio, { cover })).blob();
-            setVideo({ blob, name: basename(audio.name) + "-youtube.mp4" });
-          })}>Renderizar MP4</button>
-          {video && <button onClick={() => download(video.blob, video.name)}>Descargar MP4</button>}
+      <Panel title="Composición del video">
+        <div className="cover-preview" data-loaded={Boolean(coverUrl)}>
+          {currentVideo && videoUrl ? <video src={videoUrl} poster={coverUrl || undefined} controls preload="metadata" aria-label="Vista previa del MP4" /> :
+            coverUrl ? <img src={coverUrl} alt="Portada del video" /> : <div className="cover-empty"><span aria-hidden="true">▣</span><span>Elige una portada</span></div>}
         </div>
-        <p>1280 × 720 · H.264 y AAC. Render en tu servidor local mediante FFmpeg.</p>
-        {videoUrl && <><p className="filename">{video?.name}</p><video src={videoUrl} controls /></>}
+        <div className="row">
+          <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio}
+            disabled={renderJob.busy || nameJob.busy} onFile={selectAudio} />
+          <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} disabled={renderJob.busy} onFile={setCover} />
+        </div>
+        <div className="actions">
+          <button disabled={renderJob.busy || !coverFromSleeve} onClick={() => setCover(coverFromSleeve)}>Usar portada de SLEEVE</button>
+          <button onClick={() => openSleeve(data)}>Crear en SLEEVE ↗</button>
+        </div>
+        <div className="render-bar">
+          <div><strong>MP4 para YouTube</strong><small>H.264 · AAC-LC · 48 kHz · 384 kb/s estéreo</small></div>
+          <Chips options={["1080p", "720p"]} value={quality + "p"} onSelect={value => setQuality(value.slice(0, -1))} />
+        </div>
+        <div className="actions">
+          <button className="primary" disabled={renderJob.busy || !audio || !cover} onClick={() => renderJob.run("Renderizando video y codificando audio…", async () => {
+            if (!audio || !cover) throw new Error("Selecciona audio y portada.");
+            const blob = await (await media("video", audio, { cover, resolution: quality })).blob();
+            setVideo({ blob, name: basename(audio.name) + "-" + quality + "p.mp4", audio, cover, quality });
+          })}>Renderizar MP4</button>
+          {video && <button onClick={() => download(video.blob, video.name)}>{currentVideo ? "Descargar MP4" : "Descargar el MP4 anterior"}</button>}
+        </div>
         <Status {...renderJob} />
       </Panel>
-      <Panel title="Datos del beat">
-        {source && <p>{source}</p>}
-        <CodeFields labels={metadataLabels} values={data} update={setData} readOnly={nameJob.busy} />
+      <Panel title="Ficha del beat">
+        <header className="track-facts"><div><small>{source || "Beat"}</small><h3>{data.title || "Selecciona un archivo"}</h3></div>
+          {data.bpm && <span><b>{data.bpm}</b> BPM</span>}{data.key && <span>{data.key}</span>}</header>
         <div className="actions">
-          <button disabled={!audio || nameJob.busy} onClick={() => nameJob.run("Interpretando nombre…", async () => {
-            setData(await (await request("ai", { action: "filename", text: audio?.name })).json());
-            setSource("Interpretación del nombre por Gemini. Confirma los datos antes de usarlos.");
-          })}>Interpretar con Gemini</button>
-          <button disabled={!data.title.trim()} onClick={() => share(data)}>Usar datos en otros módulos</button>
+          <button className="ai-action" disabled={!audio || !geminiReady || nameJob.busy} onClick={() => nameJob.run("Interpretando el nombre…", async () => {
+            const proposal: Fields = await (await request("ai", { action: "filename", text: audio?.name })).json();
+            setSuggested(proposal);
+          })}><AiMark /> Sugerir datos</button>
+          <button className="ai-action" disabled={!geminiReady || !data.title.trim() || nameJob.busy} onClick={() => nameJob.run("Revisando escritura…", async () => {
+            setSuggested(await (await request("ai", { action: "reviewBeat", text: JSON.stringify(data) })).json());
+          })}><AiMark /> Revisar escritura</button>
+          <button disabled={!data.title.trim()} onClick={() => share(data)}>Compartir con otros módulos</button>
         </div>
+        {suggested && <Review key={JSON.stringify(suggested)} proposed={suggested} current={data} labels={metadataLabels}
+          apply={changes => { setData({ ...data, ...changes }); setSuggested(undefined); setSource("Ficha revisada por ti"); }} />}
+        <details className="disclosure"><summary>Editar y copiar datos</summary>
+          <CodeFields labels={metadataLabels} values={data} update={setData} readOnly={nameJob.busy} />
+        </details>
         <Status {...nameJob} />
       </Panel>
     </div>
-    <Panel title="Metadatos de YouTube">
+    <Panel title="Preparar publicación">
+      <div className="launch-preview"><span className="launch-play" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path d="M6 3.5 16 10 6 16.5Z" /></svg></span><div>
+        <b>{outputs.title || data.title || "Tu próximo lanzamiento"}</b>
+        <small>{outputs.description || "Título, descripción y palabras clave para YouTube Studio."}</small>
+      </div></div>
       <div className="actions">
-        <button disabled={youtubeJob.busy || !data.title.trim()} onClick={() => setOutputs(youtubeDraft(data))}>Crear borrador local</button>
-        <button disabled={youtubeJob.busy} onClick={() => youtubeJob.run("Generando metadatos…", async () => {
-          if (!data.title.trim()) throw new Error("Escribe un título.");
+        {geminiReady ? <button className="primary ai-action" disabled={youtubeJob.busy || !data.title.trim()} onClick={() => youtubeJob.run("Generando metadatos…", async () => {
           setOutputs(await (await request("ai", { action: "youtube", text: JSON.stringify(data) })).json());
-        })}>Generar con Gemini</button>
+        })}><AiMark /> Crear metadatos con Gemini</button> : <GeminiSetup />}
+        <button disabled={youtubeJob.busy || !data.title.trim()} onClick={() => setOutputs(youtubeDraft(data))}>Completar con mis datos</button>
       </div>
-      <CodeFields labels={youtubeLabels} values={outputs} update={setOutputs} readOnly={youtubeJob.busy} />
+      <p>«Completar con mis datos» arma un borrador con tu ficha. Puedes editarlo y pegarlo en YouTube Studio.</p>
+      <details className="disclosure" open={Boolean(Object.values(outputs).some(value => value.trim()))}>
+        <summary>Editar y copiar metadatos</summary>
+        <CodeFields labels={youtubeLabels} values={outputs} update={setOutputs} readOnly={youtubeJob.busy} />
+      </details>
       <Status {...youtubeJob} />
-      <p>Descarga el MP4 y pega los metadatos en YouTube Studio.</p>
     </Panel>
   </div>;
 }
 
-export function Sleeve({ imported }: { imported: Fields }) {
-  const [name, setName] = useState("");
+export function Sleeve({ imported, incoming, geminiReady, shareCover }: { imported: Fields; incoming?: Fields; geminiReady: boolean; shareCover: (file: File) => void }) {
+  const [beat, setBeat] = useState(() => emptyFields(metadataLabels));
+  const [inputName, setInputName] = useState("");
+  const [refs, setRefs] = useState(["", "", ""]);
   const [values, setValues] = useState(() => emptyFields(sleeveLabels));
   const [aspect, setAspect] = useState("1:1");
-  const [image, setImage] = useState<Blob>();
+  const [direction, setDirection] = useState("Dirección artística");
+  const [image, setImage] = useState<File>();
   const url = useBlobUrl(image);
   const job = useJob();
-  return <div className="columns">
-    <Panel title="Dirección de arte">
-      <Field label="Nombre del beat"><input disabled={job.busy} value={name} onChange={event => setName(event.target.value)} /></Field>
-      <div className="actions">
-        <button disabled={job.busy || !imported.title} onClick={() => setName(imported.title)}>Usar título de DROPKIT</button>
-        <button disabled={job.busy || !name.trim()} onClick={() => setValues(previous => ({ ...previous,
-          prompt: "Portada musical original para «" + name.trim() + "». Define atmósfera, composición, iluminación y paleta. Sin logotipos ni copias de portadas.",
-        }))}>Crear prompt manual</button>
-        <button disabled={job.busy} onClick={() => job.run("Preparando dirección…", async () => {
-          if (!name.trim()) throw new Error("Introduce el nombre del beat.");
-          setValues(await (await request("ai", { action: "sleeve", text: name })).json());
-        })}>Proponer con Gemini</button>
+
+  const seed = useCallback((data: Fields) => {
+    setBeat(data);
+    setRefs([...data.references.split(",").map(reference => reference.trim()).slice(0, 3), "", "", ""].slice(0, 3));
+    setValues(previous => ({ ...previous, genre: data.genre || previous.genre }));
+  }, []);
+
+  useEffect(() => { if (incoming) seed(incoming); }, [incoming, seed]);
+
+  function brief() {
+    return {
+      title: beat.title.trim(), references: refs.map(ref => ref.trim()).filter(Boolean), genre: values.genre,
+      mood: values.mood, bpm: beat.bpm, key: beat.key, format: aspect, direction,
+    };
+  }
+
+  return <div className="release-layout sleeve-layout">
+    <div className="stack">
+      <Panel title="Brief de portada">
+        <Field label="Tomar el nombre de un WAV o MP3"><input type="file" accept=".wav,.mp3" disabled={job.busy} onChange={event => {
+          const name = event.currentTarget.files?.[0]?.name;
+          event.currentTarget.value = "";
+          if (name) { setInputName(name); seed(extractName(name)); }
+        }} /></Field>
+        {inputName && <small>Nombre leído: {inputName}. El audio permanece en tu equipo.</small>}
+        <div className="actions"><button disabled={!imported.title || job.busy} onClick={() => seed(imported)}>Importar ficha de DROPKIT</button></div>
+        <Field label="Nombre del beat"><input value={beat.title} onChange={event => setBeat({ ...beat, title: event.target.value })} /></Field>
+        <Chips options={["Dirección artística", "Retrato híbrido"]} value={direction} onSelect={setDirection} />
+        <div className="row">{refs.map((reference, index) => <Field key={index} label={"Artista de referencia " + (index + 1)}>
+          <input value={reference} onChange={event => setRefs(refs.map((item, position) => position === index ? event.target.value : item))}
+            placeholder={index === 0 ? "Opcional" : "Añadir otro"} />
+        </Field>)}</div>
+        <div className="row">
+          <Field label="BPM"><input inputMode="numeric" value={beat.bpm} onChange={event => setBeat({ ...beat, bpm: event.target.value })} /></Field>
+          <Field label="Tonalidad"><input value={beat.key} onChange={event => setBeat({ ...beat, key: event.target.value })} /></Field>
+        </div>
+        <Field label="Género"><input value={values.genre} onChange={event => setValues({ ...values, genre: event.target.value })} /></Field>
+        <Chips options={genres} value={values.genre} onSelect={genre => setValues({ ...values, genre })} />
+        <Field label="Clima visual"><input placeholder="Ej. de madrugada, con luces frías" value={values.mood}
+          onChange={event => setValues({ ...values, mood: event.target.value })} /></Field>
+        <Chips options={moods} value={values.mood} onSelect={mood => setValues({ ...values, mood })} />
+      </Panel>
+      <Panel title="Dirección visual">
+        <div className="actions">
+          <button className="primary ai-action" disabled={!geminiReady || job.busy || !beat.title.trim()} onClick={() => job.run("Diseñando el prompt…", async () => {
+            setValues(await (await request("ai", { action: "sleeve", text: JSON.stringify(brief()) })).json());
+          })}><AiMark /> Crear prompt con Gemini</button>
+          <button disabled={job.busy || !beat.title.trim()} onClick={() => {
+            const info = brief();
+            setValues({ ...values, references: info.references.join(", "), prompt: [
+              "Portada musical original para «" + info.title + "».", info.genre && "Género: " + info.genre + ".",
+              info.mood && "Clima visual: " + info.mood + ".", info.references.length && "Referencias estéticas: " + info.references.join(", ") + ".",
+              info.direction === "Retrato híbrido"
+                ? "Crea un personaje de ficción combinando rasgos estilizados de las referencias; evita un retrato literal."
+                : "Traduce las referencias en paleta, vestuario e iluminación para una composición original.",
+              "Evita logotipos y copias de portadas oficiales.",
+            ].filter(Boolean).join(" ") });
+          }}>Preparar prompt con mis datos</button>
+        </div>
+        <CodeFields labels={sleeveLabels} values={values} update={setValues} readOnly={job.busy} />
+      </Panel>
+    </div>
+    <Panel title="Lienzo de portada">
+      <div className="actions"><Chips options={["1:1", "16:9"]} value={aspect} onSelect={setAspect} /><small>{aspect === "1:1" ? "Cuadrado" : "Horizontal"}</small></div>
+      <div className="cover-preview" style={{ aspectRatio: aspect === "1:1" ? "1" : "16 / 9" }} data-loaded={Boolean(url)}>
+        {url ? <img src={url} alt="Portada musical generada" /> : <div className="cover-empty"><span aria-hidden="true">◇</span><span>Tu portada {aspect}</span></div>}
       </div>
-      <CodeFields labels={sleeveLabels} values={values} update={setValues} readOnly={job.busy} />
-    </Panel>
-    <Panel title="Portada">
-      <Field label="Formato"><select disabled={job.busy} value={aspect} onChange={event => setAspect(event.target.value)}>
-        <option value="1:1">Cuadrado 1:1</option><option value="16:9">Horizontal 16:9</option>
-      </select></Field>
-      <div className="actions">
-        <button className="primary" disabled={job.busy} onClick={() => job.run("Generando portada…", async () => {
-          if (!values.prompt.trim()) throw new Error("Escribe o genera un prompt.");
-          setImage(await (await request("ai", { action: "image", text: values.prompt, aspect })).blob());
-        })}>Generar imagen</button>
-        {image && <button onClick={() => download(image, "sleeve." + (image.type === "image/jpeg" ? "jpg" : "png"))}>Descargar portada</button>}
-      </div>
-      {url ? <img className="art" src={url} alt="Portada musical generada" /> : <p>La generación de imagen requiere GEMINI_API_KEY. Puedes editar y copiar el prompt sin clave.</p>}
+      {geminiReady ? <button className="primary ai-action" disabled={job.busy || !values.prompt.trim()}
+        onClick={() => job.run("Generando la portada…", async () => {
+          const blob = await (await request("ai", { action: "image", text: values.prompt, aspect })).blob();
+          const next = new File([blob], "sleeve-" + aspect.replace(":", "x") + (blob.type === "image/jpeg" ? ".jpg" : ".png"), { type: blob.type });
+          setImage(next);
+          shareCover(next);
+        })}><AiMark /> Generar portada</button> : <GeminiSetup />}
+      {image && <div className="actions"><button onClick={() => download(image, image.name)}>Descargar portada</button><small>También disponible en DROPKIT y STAMP.</small></div>}
       <Status {...job} />
     </Panel>
   </div>;

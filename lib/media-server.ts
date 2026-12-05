@@ -7,7 +7,7 @@ const ffprobe = process.env.FFPROBE_PATH || "ffprobe";
 
 async function run(binary: string, args: string[]) {
   try {
-    return await execute(binary, args, { timeout: 180000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+    return await execute(binary, args, { timeout: 600000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
   } catch (error) {
     const failure = error as NodeJS.ErrnoException & { stderr?: string; killed?: boolean };
     if (failure.code === "ENOENT") throw new Error("FFmpeg y ffprobe deben estar instalados y disponibles en PATH.");
@@ -27,19 +27,21 @@ export function inputArgs(input: string, format: InputFormat, options: string[] 
   return ["-protocol_whitelist", "file", "-f", format, ...options, "-i", input];
 }
 
+type ProbeStream = { codec_type: string; codec_name: string; channels: number; sample_rate?: string; width: number; height: number };
+
 export async function probe(input: string, maxDuration: number, format: Exclude<InputFormat, "image2">) {
   const expected = format === "wav" || format === "mp3" ? "audio" : "video";
   const { stdout } = await run(ffprobe, [
-    "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,channels,width,height",
+    "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,channels,sample_rate,width,height",
     "-of", "json", ...inputArgs(input, format),
   ]);
   const data = JSON.parse(stdout);
-  const stream = data.streams?.find((item: { codec_type: string }) => item.codec_type === expected);
+  const stream: ProbeStream | undefined = data.streams?.find((item: ProbeStream) => item.codec_type === expected);
   if (!stream) throw new Error(expected === "audio" ? "El archivo no contiene audio válido." : "Portada inválida.");
   if (expected === "video") {
     if (stream.codec_name !== (format === "png_pipe" ? "png" : "mjpeg") ||
-        !(stream.width > 0 && stream.height > 0 && stream.width * stream.height <= 16_000_000)) {
-      throw new Error("La portada debe ser PNG/JPG de hasta 16 megapíxeles.");
+        !(stream.width > 0 && stream.height > 0 && stream.width * stream.height <= 36_000_000)) {
+      throw new Error("La portada debe ser PNG/JPG de hasta 36 megapíxeles.");
     }
   } else {
     const duration = Number(data.format?.duration);
@@ -48,7 +50,7 @@ export async function probe(input: string, maxDuration: number, format: Exclude<
     }
     if (stream.channels < 1 || stream.channels > 2) throw new Error("Solo se admite audio mono o estéreo.");
   }
-  return stream.codec_name as string;
+  return { codec: stream.codec_name, channels: stream.channels, duration: Number(data.format?.duration) };
 }
 
 export async function measure(input: string) {
@@ -59,7 +61,8 @@ export async function measure(input: string) {
     const capture = source.match(pattern)?.[1];
     return capture && Number.isFinite(Number(capture)) ? Number(capture) : null;
   };
-  const lastWindow = [...log.matchAll(/\bt:\s*([\d.]+)\s+TARGET:.*?\bS:\s*(-?[\d.]+|nan|-inf)\s+I:/gi)].at(-1);
+  const windows = [...log.matchAll(/\bt:\s*([\d.]+)\s+TARGET:.*?\bS:\s*(-?[\d.]+|nan|-inf)\s+I:/gi)];
+  const lastWindow = windows.at(-1);
   // FFmpeg timestamps the last sample of the window, just before the nominal time.
   const hasShortWindow = lastWindow !== undefined && Number(lastWindow[1]) >= 2.99;
   const lastLufs = Number(lastWindow?.[2]);
@@ -70,5 +73,12 @@ export async function measure(input: string) {
   if (integrated === null || integrated <= -70 || sample === null || truePeak === null) {
     throw new Error("Silencio, nivel inferior a la puerta de medición o duración insuficiente para medir LUFS.");
   }
-  return { integrated, sample, truePeak, short, range: hasShortWindow ? number(/\bLRA:\s*(-?[\d.]+)\s+LU/) : null, fullScale: sample >= 0 };
+  const interval = Math.max(1, Math.ceil(windows.length / 420));
+  const series = windows.filter((_, index) => index % interval === 0 || index === windows.length - 1)
+    .map((point) => {
+      const time = Number(point[1]);
+      const value = Number(point[2]);
+      return [time, time >= 2.99 && Number.isFinite(value) && value > -120 ? value : null] as const;
+    });
+  return { integrated, sample, truePeak, short, series, range: hasShortWindow ? number(/\bLRA:\s*(-?[\d.]+)\s+LU/) : null, fullScale: sample >= 0 };
 }

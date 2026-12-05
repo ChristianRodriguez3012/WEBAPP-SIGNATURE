@@ -1,9 +1,10 @@
+import { lyricLanguages } from "./lyrics";
 import { transcriptionLabels } from "./fields";
 import { geminiRequest, ProviderError, structuredFields } from "./gemini";
 
 const google = "https://generativelanguage.googleapis.com";
 
-export async function transcribe(file: File, mime: string) {
+export async function transcribe(file: File, mime: string, language: keyof typeof lyricLanguages = "auto") {
   const upload = await geminiRequest("/upload/v1beta/files", {
     method: "POST",
     headers: {
@@ -48,8 +49,8 @@ export async function transcribe(file: File, mime: string) {
     }
     values = await structuredFields(process.env.GEMINI_TRANSCRIPTION_MODEL || "gemini-3.8-flash", [
       { fileData: { mimeType: mime, fileUri: info.uri } },
-      { text: "Transcribe solo palabras audibles. Usa LRC [mm:ss.xx] con marcas aproximadas. No inventes letra ni voces. Indica silencio, voz ausente, idioma incierto o baja confianza en notes. Si no hay letra, devuelve lyrics y lrc vacíos. Sin afirmaciones sobre roles vocales." },
-    ], transcriptionLabels);
+      { text: `Transcribe solo palabras audibles en el idioma original. Idioma esperado: ${lyricLanguages[language]}. En lyrics devuelve el texto completo. En lrc empieza cada línea con [mm:ss.xx] y, cuando puedas estimarlo a partir del audio, precede cada palabra por <mm:ss.xx>. Ejemplo: [00:10.00]<00:10.00>Hola <00:10.40>mundo. Usa tiempos absolutos desde el inicio del archivo y en orden. Si solo puedes estimar la línea, devuelve solo su marca. Indica límites en notes. Si no hay letra, deja lyrics y lrc vacíos.` },
+    ], transcriptionLabels, 48000);
   } finally {
     try {
       await geminiRequest(path, { method: "DELETE" }, 5000);

@@ -21,7 +21,8 @@ export async function transcriptionMime(file: File, durationLimit: number) {
     throw new ProviderError("No se pudo medir la duración del audio.", 422);
   }
   const samplesDuration = (format.numberOfSamples ?? 0) / (format.sampleRate || 1);
-  if (format.duration > durationLimit || samplesDuration > durationLimit + (isWav ? 0 : 0.12)) {
+  const paddedLimit = durationLimit + (isWav ? 0 : 0.12);
+  if (format.duration > paddedLimit || samplesDuration > paddedLimit) {
     throw new ProviderError("El audio supera la duración máxima de " + durationLimit + " segundos.", 422);
   }
   return isWav ? "audio/wav" : "audio/mp3";

@@ -65,22 +65,22 @@ async function structured(model: string, parts: unknown[], schema: Schema): Prom
   }
 }
 
-function stringFields(value: unknown, labels: Fields): Fields {
+function stringFields(value: unknown, labels: Fields, maxLength: number): Fields {
   if (!value || typeof value !== "object") throw new ProviderError("Resultado estructurado inválido.");
   const fields = value as Record<string, unknown>;
   return Object.fromEntries(Object.keys(labels).map(key => {
     const field = fields[key];
-    if (typeof field !== "string" || field.length > 12000) throw new ProviderError("Campo inválido: " + key);
+    if (typeof field !== "string" || field.length > maxLength) throw new ProviderError("Campo inválido: " + key);
     return [key, field];
   }));
 }
 
-export async function structuredFields(model: string, parts: unknown[], labels: Fields) {
+export async function structuredFields(model: string, parts: unknown[], labels: Fields, maxLength = 12000) {
   const fields = await structured(model, parts, {
     type: "OBJECT", properties: Object.fromEntries(Object.keys(labels).map(key => [key, { type: "STRING" }])),
     required: Object.keys(labels),
   });
-  return stringFields(fields, labels);
+  return stringFields(fields, labels, maxLength);
 }
 
 export function generateFields(prompt: string, labels: Fields) {

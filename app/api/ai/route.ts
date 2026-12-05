@@ -1,3 +1,4 @@
+import { lyricLanguages } from "../../../lib/lyrics";
 import { generateCover } from "../../../lib/gemini-image";
 import { generateFields, ProviderError, apiKey } from "../../../lib/gemini";
 import { extractName, metadataLabels, sleeveLabels, youtubeLabels } from "../../../lib/fields";
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
         return Response.json({ error: "Se requiere un WAV/MP3 dentro del límite y autorización para enviarlo a Gemini." }, { status: 400 });
       }
       const mime = await transcriptionMime(audio, limits.duration);
-      return Response.json(await transcribe(audio, mime));
+      const selected = form.get("language");
+      const language = typeof selected === "string" && Object.hasOwn(lyricLanguages, selected) ? selected as keyof typeof lyricLanguages : "auto";
+      return Response.json(await transcribe(audio, mime, language));
     }
 
     const { action, text, aspect } = await request.json();
@@ -33,12 +36,19 @@ export async function POST(request: Request) {
     if (action === "image") return await generateCover(text, aspect);
     const options = {
       youtube: [youtubeLabels, "Escribe metadatos de YouTube, tags separados por comas y hashtags. No agregues artistas, BPM, tonalidades, años ni términos de licencia sin evidencia."],
-      sleeve: [sleeveLabels, "Propón una dirección de arte original, género y atmósfera. Marca inferencias cuando corresponda. Evita logos y la copia de artistas o portadas."],
+      sleeve: [sleeveLabels, "Propón una dirección de arte original, género y atmósfera. Marca inferencias cuando corresponda. Cuando el brief pide un retrato híbrido, describe un personaje original con rasgos estilizados inspirados en las referencias. Evita retratos literales, logotipos y portadas copiadas."],
+      reviewBeat: [metadataLabels, "Revisa ortografía, espaciado y formato de los campos de un beat. Conserva nombres propios, marcas, valores y referencias. Si no hay información deja vacío. No inventes datos ni conviertas una edición de estilo en una verificación factual."],
+      deal: [{ beat: "Beat", kind: "Tipo", buyer: "Comprador", price: "Precio", currency: "Moneda" }, "Sugiere correcciones de presentación únicamente. Respeta nombres propios, importe exacto, moneda y tipo de licencia. Devuelve campos editables. No redactes términos ni cambies el significado."],
       filename: [metadataLabels, "Interpreta el nombre de archivo. Extrae exclusivamente datos explícitos. Deja vacío lo ambiguo. No inventes BPM, tonalidad, artista ni año."],
     } as const;
     if (typeof action !== "string" || !Object.hasOwn(options, action)) return Response.json({ error: "Acción inválida." }, { status: 400 });
     const [labels, guidance] = options[action as keyof typeof options];
     const result = await generateFields(guidance + "\nDatos del usuario: " + JSON.stringify(text), labels);
+    if (action === "reviewBeat") {
+      const input = JSON.parse(text);
+      result.bpm = typeof input?.bpm === "string" ? input.bpm : "";
+      result.key = typeof input?.key === "string" ? input.key : "";
+    }
     if (action === "filename") {
       const explicit = extractName(text);
       result.bpm = explicit.bpm;

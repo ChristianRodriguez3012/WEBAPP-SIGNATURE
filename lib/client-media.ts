@@ -5,7 +5,7 @@ export function fileCheck(file: File, pattern: RegExp, limit: number) {
   if (!file.size || file.size > limit * MiB) throw new Error("Archivo vacío o superior a " + limit + " MiB.");
 }
 
-export function durationOf(file: File): Promise<number> {
+function browserDuration(file: File): Promise<number> {
   return new Promise((resolve, reject) => {
     const audio = document.createElement("audio");
     const url = URL.createObjectURL(file);
@@ -26,7 +26,31 @@ export function durationOf(file: File): Promise<number> {
   });
 }
 
-export async function request(path: "ai" | "media", payload: FormData | object) {
+export async function durationOf(file: File) {
+  try { return await browserDuration(file); }
+  catch (error) {
+    if (!/\.wav$/i.test(file.name)) throw error;
+    const header = new DataView(await file.slice(0, 262144).arrayBuffer());
+    if (header.byteLength < 44 || header.getUint32(0) !== 0x52494646 || header.getUint32(8) !== 0x57415645) throw error;
+    let byteRate = 0;
+    for (let offset = 12; offset + 8 <= header.byteLength;) {
+      const chunk = header.getUint32(offset);
+      const length = header.getUint32(offset + 4, true);
+      if (chunk === 0x666d7420 && length >= 16 && offset + 24 <= header.byteLength) {
+        const format = header.getUint16(offset + 8, true);
+        if (format === 1 || format === 3 || format === 0xfffe) byteRate = header.getUint32(offset + 16, true);
+      }
+      if (chunk === 0x64617461) {
+        if (!byteRate || !length || offset + 8 + length > file.size) throw error;
+        return length / byteRate;
+      }
+      offset += 8 + length + (length % 2);
+    }
+    throw error;
+  }
+}
+
+export async function request(path: "ai" | "media" | "pack", payload: FormData | object) {
   let response: Response;
   try {
     response = await fetch("/api/" + path, payload instanceof FormData ? {

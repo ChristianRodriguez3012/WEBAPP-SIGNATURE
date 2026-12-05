@@ -1,42 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { emptyFields, metadataLabels, type Fields } from "../lib/fields";
 import type { defaults } from "../lib/limits";
-import { Dropkit, Sleeve, Takenote } from "./creation";
+import { Dropkit, Sleeve } from "./creation";
+import { Takenote } from "./takenote";
 import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
 
 const modules = [
-  { id: "takenote", name: "TAKENOTE", label: "Letras y transcripción", glyph: "≋", description: "Edita la letra, ajusta los tiempos y exporta TXT o LRC.", color: "#c8fc79" },
-  { id: "dropkit", name: "DROPKIT", label: "Video y metadatos", glyph: "▷", description: "Prepara el video de imagen fija y los metadatos de tu próximo lanzamiento.", color: "#fccb84" },
-  { id: "sleeve", name: "SLEEVE", label: "Arte de portada", glyph: "◈", description: "Define una dirección visual y conviértela en una portada original.", color: "#e6a8f9" },
-  { id: "stamp", name: "STAMP", label: "Etiquetas de audio", glyph: "▱", description: "Añade etiquetas y portada a una copia de tu audio.", color: "#fa9a90" },
-  { id: "index", name: "INDEX", label: "Catálogo local", glyph: "☷", description: "Organiza beats, borradores y publicaciones en tu navegador.", color: "#86ddec" },
-  { id: "dealpack", name: "DEALPACK", label: "Paquetes de licencia", glyph: "⊞", description: "Reúne tus términos, créditos y archivos en un paquete descargable.", color: "#fce189" },
-  { id: "level", name: "LEVEL", label: "Sonoridad y versiones", glyph: "▥", description: "Mide sonoridad y picos, y genera una copia con ganancia controlada.", color: "#a5abfc" },
+  { id: "takenote", name: "TAKENOTE", label: "Letras sincronizadas", color: "#b7a2ff", path: "M3 12h3l2-7 4 14 3-9 2 2h4" },
+  { id: "dropkit", name: "DROPKIT", label: "Video para YouTube", color: "#ffad72", path: "M4 6h16v12H4z M10 9l5 3-5 3z" },
+  { id: "sleeve", name: "SLEEVE", label: "Arte de portada", color: "#f69ac7", path: "M4 4h16v16H4z M4 16l5-5 4 4 2-2 5 5 M15 8h1" },
+  { id: "stamp", name: "STAMP", label: "Etiquetas de audio", color: "#f5d46f", path: "M4 6h8l8 8-6 6-8-8z M8 9h.01" },
+  { id: "index", name: "INDEX", label: "Catálogo y canal", color: "#74d5ee", path: "M4 6h16 M4 12h16 M4 18h16 M8 4v16" },
+  { id: "dealpack", name: "DEALPACK", label: "Paquetes de licencia", color: "#80dfb9", path: "M4 7l8-4 8 4v10l-8 4-8-4z M4 7l8 4 8-4 M12 11v10" },
+  { id: "level", name: "LEVEL", label: "Sonoridad y picos", color: "#a4b7ff", path: "M4 20v-5 M9 20V9 M14 20V4 M19 20V7" },
 ] as const;
 
-const bars = Array.from({ length: 74 }, (_, index) => {
-  const envelope = 0.3 + Math.sin(index * 0.14) ** 2 * 0.7;
-  return Math.round((0.24 + Math.sin(index * 1.85) ** 2 * 0.76) * envelope * 90);
-});
+function ModuleIcon({ path }: { path: string }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d={path} />
+  </svg>;
+}
 
-export default function Workbench({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
-  const [selected, setSelected] = useState<(typeof modules)[number]["id"]>("takenote");
+export default function Workbench({ limits, localMedia, geminiReady, youtubeReady, openIndex }: {
+  limits: typeof defaults; localMedia: boolean; geminiReady: boolean; youtubeReady: boolean; openIndex: boolean;
+}) {
+  const [selected, setSelected] = useState<(typeof modules)[number]["id"]>(openIndex ? "index" : "takenote");
   const [shared, setShared] = useState<Fields>(() => emptyFields(metadataLabels));
+  const [art, setArt] = useState<File>();
+  const [sleeveBrief, setSleeveBrief] = useState<Fields>();
   const current = modules.find(item => item.id === selected)!;
   const content = {
-    takenote: <Takenote limits={limits} />,
-    dropkit: <Dropkit limits={limits} share={setShared} />,
-    sleeve: <Sleeve imported={shared} />,
-    stamp: <Stamp limits={limits} imported={shared} />,
-    index: <IndexTool imported={shared} />,
-    dealpack: <Dealpack limits={limits} imported={shared} />,
+    takenote: <Takenote limits={limits} geminiReady={geminiReady} />,
+    dropkit: <Dropkit limits={limits} share={setShared} coverFromSleeve={art} geminiReady={geminiReady}
+      openSleeve={fields => { setShared(fields); setSleeveBrief({ ...fields }); setSelected("sleeve"); }} />,
+    sleeve: <Sleeve imported={shared} incoming={sleeveBrief} geminiReady={geminiReady} shareCover={setArt} />,
+    stamp: <Stamp limits={limits} imported={shared} coverFromSleeve={art} />,
+    index: <IndexTool imported={shared} youtubeReady={youtubeReady} />,
+    dealpack: <Dealpack limits={limits} imported={shared} localMedia={localMedia} geminiReady={geminiReady} />,
     level: <Level limits={limits} />,
   };
 
-  return <div className="shell" style={{ "--accent": current.color } as React.CSSProperties}>
+  return <div className="shell" style={{ "--accent": current.color } as CSSProperties}>
     <aside className="sidebar">
       <header className="brand">
         <div className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></div>
@@ -44,20 +51,21 @@ export default function Workbench({ limits, localMedia }: { limits: typeof defau
       </header>
       <nav aria-label="Módulos">
         {modules.map(module => <button key={module.id} aria-current={selected === module.id ? "page" : undefined}
+          style={{ "--module-color": module.color } as CSSProperties}
           className={selected === module.id ? "module active" : "module"} onClick={() => setSelected(module.id)}>
-          <span className="glyph" aria-hidden="true">{module.glyph}</span>
+          <span className="glyph"><ModuleIcon path={module.path} /></span>
           <span><strong>{module.name}</strong><small>{module.label}</small></span>
         </button>)}
       </nav>
-      <footer className="sidebar-foot"><i aria-hidden="true" /> {localMedia ? "Procesamiento local habilitado" : "Espacio de trabajo"}</footer>
+      <footer className="sidebar-foot"><i aria-hidden="true" /> {localMedia ? "Procesamiento local" : "Vista en navegador"}</footer>
     </aside>
     <main className="workspace">
-      <div className="hero">
-        <div><div className="eyebrow">{current.label}</div><h1>{current.name}</h1><p>{current.description}</p></div>
-        <div className="signal" aria-hidden="true">{bars.map((height, index) =>
-          <i key={index} style={{ height: height + "%", opacity: 0.27 + height / 135 }} />)}</div>
-      </div>
-      {modules.map(module => <div key={module.id} hidden={selected !== module.id}>{content[module.id]}</div>)}
+      <header className="hero" key={selected}>
+        <div className="hero-symbol"><ModuleIcon path={current.path} /></div>
+        <div><div className="eyebrow">{current.label}</div><h1>{current.name}</h1></div>
+        <span className="head-divider" />
+      </header>
+      {modules.map(module => <div className="module-work" key={module.id} hidden={selected !== module.id}>{content[module.id]}</div>)}
     </main>
   </div>;
 }

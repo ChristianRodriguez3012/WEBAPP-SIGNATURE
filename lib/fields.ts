@@ -17,13 +17,17 @@ export function emptyFields(labels: Fields): Fields {
 
 export function extractName(name: string): Fields {
   const base = name.replace(/\.(mp3|wav)$/i, "").replace(/_/g, " ").trim();
+  const first = base.split(/\s*\|\s*/)[0];
+  const typeBeat = first.match(/^(.+?)\s+type\s*beat(?:\s*[-–—]\s*(.+))?$/i);
+  const references = base.match(/(?:refs?|referencias)\s*:\s*([^|]+)/i)?.[1].trim() ||
+    typeBeat?.[1].split(/\s+(?:x|×|&|feat\.?|ft\.?)\s+/i).map(artist => artist.trim()).join(", ") || "";
   return {
     ...emptyFields(metadataLabels),
-    title: base.split(/\s*\|\s*/)[0].trim(),
-    bpm: base.match(/\b(\d{2,3})\s*bpm\b/i)?.[1] ?? "",
-    key: base.match(/\b([A-G][#♯b♭]?\s*(?:minor|major|min|maj|menor|mayor))\b/i)?.[1] ?? "",
+    title: (typeBeat?.[2] || first).trim(),
+    bpm: base.match(/\b(\d{2,3})\s*bpm\b/i)?.[1] ?? base.match(/\bbpm\s*[:=-]?\s*(\d{2,3})\b/i)?.[1] ?? "",
+    key: base.match(/\b([A-G][#♯b♭]?\s*(?:minor|major|min|maj|menor|mayor))\b/i)?.[1] ?? base.match(/\b([A-G][#♯b♭]?m)\b/i)?.[1] ?? "",
     artist: base.match(/(?:artista|artist|productor|producer)\s*:\s*([^|]+)/i)?.[1].trim() ?? "",
-    references: base.match(/(?:refs?|referencias)\s*:\s*([^|]+)/i)?.[1].trim() ?? "",
+    references,
     genre: base.match(/(?:genre|género)\s*:\s*([^|]+)/i)?.[1].trim() ?? "",
   };
 }
