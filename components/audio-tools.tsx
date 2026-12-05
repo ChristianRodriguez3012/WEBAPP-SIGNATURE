@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { basename, download, media } from "../lib/client-media";
+import { emptyFields, metadataLabels, type Fields } from "../lib/fields";
+import type { defaults } from "../lib/limits";
+import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+
+type Limits = typeof defaults;
+const { references: _references, ...stampLabels } = metadataLabels;
+
+export function Stamp({ limits, imported }: { limits: Limits; imported: Fields }) {
+  const [audio, setAudio] = useState<File>();
+  const [cover, setCover] = useState<File>();
+  const [values, setValues] = useState(() => emptyFields(stampLabels));
+  const job = useJob();
+  const wav = audio && /\.wav$/i.test(audio.name);
+  return <div className="columns">
+    <Panel title="Archivo y formato">
+      <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} onFile={setAudio} />
+      <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} onFile={setCover} />
+      <p>{wav ? "WAV PCM: título, productor y género. BPM, tonalidad y referencia de portada se guardan en JSON." :
+        "MP3: título, productor, género, BPM, tonalidad y portada mediante ID3v2.3."}</p>
+      <p>La copia usa el sufijo «-stamp». Los datos adjuntos se guardan como archivos aparte.</p>
+      <Status {...job} />
+    </Panel>
+    <Panel title="Etiquetas">
+      <button disabled={!imported.title} onClick={() => setValues({ ...values, ...imported })}>Importar de DROPKIT</button>
+      <CodeFields labels={stampLabels} values={values} update={setValues} />
+      <div className="actions">
+        <button className="primary" disabled={job.busy} onClick={() => job.run("Escribiendo etiquetas…", async () => {
+          if (!audio) throw new Error("Selecciona un WAV o MP3.");
+          const extension = wav ? ".wav" : ".mp3";
+          if (Object.values(values).some(value => value.length > 1000)) throw new Error("Cada etiqueta admite hasta 1000 caracteres.");
+          const blob = await (await media("stamp", audio, { fields: JSON.stringify(values), ...(cover ? { cover } : {}) })).blob();
+          download(blob, basename(audio.name) + "-stamp" + extension);
+        }, "Copia preparada para descargar.")}>Crear copia etiquetada</button>
+        <button onClick={() => download(new Blob([JSON.stringify({ ...values, portada: cover?.name ?? "" }, null, 2)], {
+          type: "application/json",
+        }), (audio ? basename(audio.name) : "etiquetas") + "-stamp.json")}>Descargar JSON lateral</button>
+        {wav && cover && <button onClick={() => download(cover, basename(audio!.name) + "-portada." + cover.name.split(".").at(-1))}>Descargar copia de portada</button>}
+      </div>
+    </Panel>
+  </div>;
+}
+
+type Metrics = { integrated: number; short: number | null; sample: number; truePeak: number; range: number | null; fullScale: boolean };
+const measurements = [
+  ["Integrado", "integrated", "LUFS"], ["Corto plazo final", "short", "LUFS"],
+  ["Pico de muestra", "sample", "dBFS"], ["Pico verdadero", "truePeak", "dBTP"], ["Rango", "range", "LU"],
+] as const;
+
+function Comparison({ original, copy, gain }: { original: string; copy: string; gain: number }) {
+  const main = useRef<HTMLAudioElement>(null);
+  const processed = useRef<HTMLAudioElement>(null);
+  const [equalize, setEqualize] = useState(true);
+  useEffect(() => {
+    if (main.current) main.current.volume = equalize ? Math.min(1, 10 ** (gain / 20)) : 1;
+    if (processed.current) processed.current.volume = equalize ? Math.min(1, 10 ** (-gain / 20)) : 1;
+  }, [equalize, gain]);
+  return <>
+    <label className="check"><input type="checkbox" checked={equalize} onChange={event => setEqualize(event.target.checked)} /> Igualar ganancia de escucha</label>
+    <Field label="Original"><audio controls src={original} ref={main} onPlay={() => processed.current?.pause()} /></Field>
+    <Field label="Copia"><audio controls src={copy} ref={processed} onPlay={() => main.current?.pause()} /></Field>
+  </>;
+}
+
+export function Level({ limits }: { limits: Limits }) {
+  const [audio, setAudio] = useState<File>();
+  const [metrics, setMetrics] = useState<Metrics>();
+  const [render, setRender] = useState<{ blob: Blob; metrics: Metrics; gain: number }>();
+  const [target, setTarget] = useState("-14");
+  const [ceiling, setCeiling] = useState("-1");
+  const [profile, setProfile] = useState("base");
+  const job = useJob();
+  const original = useBlobUrl(audio);
+  const output = useBlobUrl(render?.blob);
+  return <div className="columns">
+    <Panel title="Medición EBU R128">
+      <FilePicker label="Seleccionar WAV" kind="wav" limit={limits.audio} durationLimit={limits.duration} file={audio} onFile={file => {
+        setAudio(file); setMetrics(undefined); setRender(undefined);
+      }} />
+      <button disabled={job.busy} onClick={() => job.run("Midiendo WAV…", async () => {
+        if (!audio) throw new Error("Selecciona un WAV PCM mono o estéreo.");
+        setMetrics(await (await media("measure", audio)).json());
+      })}>Analizar WAV</button>
+      <dl className="meters">{measurements.map(([label, key, unit]) => <div key={key}>
+        <dt>{label}</dt><dd>{metrics?.[key] == null ? "—" : metrics[key].toFixed(1) + " " + unit}</dd>
+      </div>)}</dl>
+      {metrics?.fullScale && <p className="error">El pico de muestra alcanza escala completa. Revisa posible clipping.</p>}
+      <Status {...job} />
+    </Panel>
+    <Panel title="Versión ajustada">
+      <Field label="Perfil"><select value={profile} onChange={event => {
+        const next = event.target.value;
+        setProfile(next);
+        if (next !== "custom") { setTarget("-14"); setCeiling(next === "antian" ? "-2" : "-1"); }
+      }}><option value="base">Base · −14 LUFS / −1 dBTP</option><option value="antian">Antian experimental · techo −2 dBTP</option>
+        <option value="custom">Personalizado</option></select></Field>
+      <div className="row">
+        <Field label="Objetivo LUFS"><input type="number" min="-36" max="-2" step="0.1" value={target} onChange={event => { setTarget(event.target.value); setProfile("custom"); }} /></Field>
+        <Field label="Techo dBTP"><input type="number" min="-12" max="0" step="0.1" value={ceiling} onChange={event => { setCeiling(event.target.value); setProfile("custom"); }} /></Field>
+      </div>
+      <p>Ganancia fija, limitada por el techo de pico verdadero. La sonoridad final puede quedar por debajo del objetivo. La reproducción depende de la plataforma y del contexto.</p>
+      <div className="actions">
+        <button className="primary" disabled={job.busy} onClick={() => job.run("Generando WAV de 24 bits…", async () => {
+          if (!audio) throw new Error("Selecciona un WAV PCM.");
+          if (!target.trim() || !ceiling.trim()) throw new Error("Completa el objetivo y el techo.");
+          const response = await media("level", audio, { target, ceiling });
+          setRender({
+            metrics: JSON.parse(response.headers.get("X-Signature-Level") ?? "{}"),
+            gain: Number(response.headers.get("X-Signature-Gain")), blob: await response.blob(),
+          });
+        })}>Crear WAV ajustado</button>
+        {render && audio && <button onClick={() => download(render.blob, basename(audio.name) + "-level.wav")}>Descargar WAV</button>}
+      </div>
+      {render && <p>{render.metrics.integrated.toFixed(1)} LUFS · {render.metrics.truePeak.toFixed(1)} dBTP · ganancia {render.gain.toFixed(2)} dB</p>}
+      {original && output && render && <Comparison original={original} copy={output} gain={render.gain} />}
+    </Panel>
+  </div>;
+}
