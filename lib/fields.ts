@@ -8,6 +8,7 @@ export const youtubeLabels = {
 export const sleeveLabels = {
   references: "Referencias", genre: "Género", mood: "Atmósfera", prompt: "Prompt",
 };
+export const transcriptionLabels = { lyrics: "Letra", lrc: "Marcas LRC", language: "Idioma", notes: "Observaciones" };
 export type Fields = Record<string, string>;
 
 export function emptyFields(labels: Fields): Fields {

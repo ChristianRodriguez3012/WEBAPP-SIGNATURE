@@ -17,8 +17,8 @@ export function Stamp({ limits, imported }: { limits: Limits; imported: Fields }
   const wav = audio && /\.wav$/i.test(audio.name);
   return <div className="columns">
     <Panel title="Archivo y formato">
-      <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} onFile={setAudio} />
-      <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} onFile={setCover} />
+      <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={setAudio} />
+      <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} disabled={job.busy} onFile={setCover} />
       <p>{wav ? "WAV PCM: título, productor y género. BPM, tonalidad y referencia de portada se guardan en JSON." :
         "MP3: título, productor, género, BPM, tonalidad y portada mediante ID3v2.3."}</p>
       <p>La copia usa el sufijo «-stamp». Los datos adjuntos se guardan como archivos aparte.</p>
@@ -46,7 +46,7 @@ export function Stamp({ limits, imported }: { limits: Limits; imported: Fields }
 
 type Metrics = { integrated: number; short: number | null; sample: number; truePeak: number; range: number | null; fullScale: boolean };
 const measurements = [
-  ["Integrado", "integrated", "LUFS"], ["Corto plazo final", "short", "LUFS"],
+  ["Integrado", "integrated", "LUFS"], ["Últimos 3 segundos", "short", "LUFS"],
   ["Pico de muestra", "sample", "dBFS"], ["Pico verdadero", "truePeak", "dBTP"], ["Rango", "range", "LU"],
 ] as const;
 
@@ -60,8 +60,8 @@ function Comparison({ original, copy, gain }: { original: string; copy: string; 
   }, [equalize, gain]);
   return <>
     <label className="check"><input type="checkbox" checked={equalize} onChange={event => setEqualize(event.target.checked)} /> Igualar ganancia de escucha</label>
-    <Field label="Original"><audio controls src={original} ref={main} onPlay={() => processed.current?.pause()} /></Field>
-    <Field label="Copia"><audio controls src={copy} ref={processed} onPlay={() => main.current?.pause()} /></Field>
+    <div className="field"><span>Original</span><audio aria-label="Original" controls src={original} ref={main} onPlay={() => processed.current?.pause()} /></div>
+    <div className="field"><span>Copia</span><audio aria-label="Copia" controls src={copy} ref={processed} onPlay={() => main.current?.pause()} /></div>
   </>;
 }
 
@@ -77,7 +77,7 @@ export function Level({ limits }: { limits: Limits }) {
   const output = useBlobUrl(render?.blob);
   return <div className="columns">
     <Panel title="Medición EBU R128">
-      <FilePicker label="Seleccionar WAV" kind="wav" limit={limits.audio} durationLimit={limits.duration} file={audio} onFile={file => {
+      <FilePicker label="Seleccionar WAV" kind="wav" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={file => {
         setAudio(file); setMetrics(undefined); setRender(undefined);
       }} />
       <button disabled={job.busy} onClick={() => job.run("Midiendo WAV…", async () => {
@@ -87,6 +87,7 @@ export function Level({ limits }: { limits: Limits }) {
       <dl className="meters">{measurements.map(([label, key, unit]) => <div key={key}>
         <dt>{label}</dt><dd>{metrics?.[key] == null ? "—" : metrics[key].toFixed(1) + " " + unit}</dd>
       </div>)}</dl>
+      {metrics && metrics.short === null && <p>La ventana final es silenciosa o el WAV dura menos de 3 segundos.</p>}
       {metrics?.fullScale && <p className="error">El pico de muestra alcanza escala completa. Revisa posible clipping.</p>}
       <Status {...job} />
     </Panel>

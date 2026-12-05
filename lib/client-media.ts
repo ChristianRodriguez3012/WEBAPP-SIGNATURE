@@ -27,9 +27,14 @@ export function durationOf(file: File): Promise<number> {
 }
 
 export async function request(path: "ai" | "media", payload: FormData | object) {
-  const response = await fetch("/api/" + path, payload instanceof FormData ? {
-    method: "POST", body: payload,
-  } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  let response: Response;
+  try {
+    response = await fetch("/api/" + path, payload instanceof FormData ? {
+      method: "POST", body: payload,
+    } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  } catch {
+    throw new Error("Se perdió la conexión con SIGNATURE. Comprueba que el servidor siga abierto y reintenta.");
+  }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.error ?? "Falló la solicitud. Comprueba la conexión e inténtalo de nuevo.");

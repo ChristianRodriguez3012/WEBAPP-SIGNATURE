@@ -19,9 +19,9 @@ if errorlevel 1 (
 )
 
 where ffmpeg >nul 2>&1
-if errorlevel 1 echo Aviso: instala FFmpeg para usar el render, el etiquetado y el analisis de audio.
+if errorlevel 1 echo FFmpeg no aparece en PATH. Si ya configuraste FFMPEG_PATH en .env.local, puedes continuar.
 where ffprobe >nul 2>&1
-if errorlevel 1 echo Aviso: ffprobe tambien debe estar disponible en PATH.
+if errorlevel 1 echo ffprobe no aparece en PATH. Puedes indicar FFPROBE_PATH en .env.local.
 set SIGNATURE_LOCAL_MEDIA=1
 set PORT=3000
 

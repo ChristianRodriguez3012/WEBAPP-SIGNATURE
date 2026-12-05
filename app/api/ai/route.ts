@@ -3,22 +3,27 @@ import { generateFields, ProviderError, apiKey } from "../../../lib/gemini";
 import { extractName, metadataLabels, sleeveLabels, youtubeLabels } from "../../../lib/fields";
 import { getLimits, MiB } from "../../../lib/limits";
 import { transcribe } from "../../../lib/transcription";
+import { transcriptionMime } from "../../../lib/transcription-input";
+import { isSameOrigin } from "../../../lib/request-origin";
 
 export async function POST(request: Request) {
+  if (!isSameOrigin(request)) return Response.json({ error: "Abre SIGNATURE para usar Gemini desde la aplicación." }, { status: 403 });
   try {
+    const limits = getLimits();
     const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data");
-    const max = multipart ? getLimits().transcription * MiB + 65536 : 65536;
+    const max = multipart ? limits.transcription * MiB + 65536 : 65536;
     const length = Number(request.headers.get("content-length"));
-    if (!length || length > max) return Response.json({ error: "Solicitud vacía o demasiado grande." }, { status: 413 });
+    if (!Number.isSafeInteger(length) || length <= 0 || length > max) return Response.json({ error: "Solicitud vacía o demasiado grande." }, { status: 413 });
     apiKey();
     if (multipart) {
       const form = await request.formData();
       const audio = form.get("audio");
       if (form.get("consent") !== "yes" || !(audio instanceof File) || !audio.size ||
-          audio.size > getLimits().transcription * MiB || !/\.(wav|mp3)$/i.test(audio.name)) {
+          audio.size > limits.transcription * MiB || !/\.(wav|mp3)$/i.test(audio.name)) {
         return Response.json({ error: "Se requiere un WAV/MP3 dentro del límite y autorización para enviarlo a Gemini." }, { status: 400 });
       }
-      return Response.json(await transcribe(audio));
+      const mime = await transcriptionMime(audio, limits.duration);
+      return Response.json(await transcribe(audio, mime));
     }
 
     const { action, text, aspect } = await request.json();

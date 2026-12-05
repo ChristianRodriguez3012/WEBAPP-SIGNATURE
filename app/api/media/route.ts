@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { encode, measure, probe } from "../../../lib/media-server";
+import { encode, inputArgs, measure, probe } from "../../../lib/media-server";
 import { getLimits, MiB } from "../../../lib/limits";
 
 let busy = false;
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   }
   const limits = getLimits();
   const length = Number(request.headers.get("content-length"));
-  if (!length || length > (limits.audio + limits.image) * MiB + 65536) {
+  if (!Number.isSafeInteger(length) || length <= 0 || length > (limits.audio + limits.image) * MiB + 65536) {
     return Response.json({ error: "Solicitud vacía o fuera del límite." }, { status: 413 });
   }
   if (busy) return Response.json({ error: "Hay otro proceso de audio en curso. Reintenta al terminar." }, { status: 409 });
@@ -24,6 +24,9 @@ export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const action = form.get("action");
+    if (action !== "video" && action !== "stamp" && action !== "measure" && action !== "level") {
+      throw new Error("Operación desconocida.");
+    }
     const audio = form.get("audio");
     const cover = form.get("cover");
     if (!(audio instanceof File) || !audio.size || audio.size > limits.audio * MiB || !/\.(wav|mp3)$/i.test(audio.name)) {
@@ -34,26 +37,28 @@ export async function POST(request: Request) {
     directory = await mkdtemp(join(tmpdir(), "signature-"));
     const input = join(directory, wav ? "input.wav" : "input.mp3");
     await writeFile(input, Buffer.from(await audio.arrayBuffer()));
-    const codec = await probe(input, limits.duration, "audio");
+    const audioFormat = wav ? "wav" : "mp3";
+    const audioArgs = inputArgs(input, audioFormat);
+    const codec = await probe(input, limits.duration, audioFormat);
     if (wav ? !codec.startsWith("pcm_") : codec !== "mp3") throw new Error("Usa WAV PCM o MPEG Layer III.");
     let output: string;
     let mime: string;
     let levelInfo: Awaited<ReturnType<typeof measure>> | undefined;
     let gain: number | undefined;
-    const coverArgs: string[] = [];
-    if (cover instanceof File) {
+    let coverPath: string | undefined;
+    if ((action === "video" || action === "stamp") && cover instanceof File) {
       if (!cover.size || cover.size > limits.image * MiB || !/\.(png|jpe?g)$/i.test(cover.name)) throw new Error("Selecciona JPG o PNG dentro del límite.");
-      const path = join(directory, /\.png$/i.test(cover.name) ? "cover.png" : "cover.jpg");
-      await writeFile(path, Buffer.from(await cover.arrayBuffer()));
-      await probe(path, limits.duration, "video");
-      coverArgs.push("-i", path);
+      const png = /\.png$/i.test(cover.name);
+      coverPath = join(directory, png ? "cover.png" : "cover.jpg");
+      await writeFile(coverPath, Buffer.from(await cover.arrayBuffer()));
+      await probe(coverPath, limits.duration, png ? "png_pipe" : "jpeg_pipe");
     }
     switch (action) {
       case "video":
-        if (!coverArgs.length) throw new Error("Selecciona una portada.");
+        if (!coverPath) throw new Error("Selecciona una portada.");
         output = join(directory, "video.mp4");
         mime = "video/mp4";
-        await encode(["-i", input, "-loop", "1", "-framerate", "2", ...coverArgs,
+        await encode([...audioArgs, ...inputArgs(coverPath, "image2", ["-pattern_type", "none", "-loop", "1", "-framerate", "2"]),
           "-map", "1:v:0", "-map", "0:a:0", "-vf",
           "scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1",
           "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
@@ -69,8 +74,8 @@ export async function POST(request: Request) {
             return typeof value === "string" && value.trim() && value.length <= 1000 && (wav ? !["bpm", "key"].includes(key) : true)
               ? ["-metadata", tag + "=" + value.replace(/\0/g, "")] : [];
           });
-        const attach = !wav && coverArgs.length > 0;
-        await encode(["-i", input, ...(attach ? coverArgs : []), "-map", "0:a:0",
+        const attach = wav ? undefined : coverPath;
+        await encode([...audioArgs, ...(attach ? inputArgs(attach, "image2", ["-pattern_type", "none"]) : []), "-map", "0:a:0",
           ...(attach ? ["-map", "1:v:0", "-disposition:v:0", "attached_pic"] : !wav ? ["-map", "0:v:0?"] : []),
           "-map_metadata", "0", "-c", "copy", ...(!wav ? ["-id3v2_version", "3"] : []), ...tags, output]);
         break;
@@ -88,13 +93,11 @@ export async function POST(request: Request) {
         if (Math.abs(gain) < 0.05) throw new Error("El ajuste calculado es inferior a 0.05 dB. Cambia el perfil para generar otra versión.");
         output = join(directory, "level.wav");
         mime = "audio/wav";
-        await encode(["-i", input, "-vn", "-af", "volume=" + gain.toFixed(4) + "dB", "-c:a", "pcm_s24le", output]);
+        await encode([...audioArgs, "-vn", "-af", "volume=" + gain.toFixed(4) + "dB", "-c:a", "pcm_s24le", output]);
         levelInfo = await measure(output);
         if (levelInfo.truePeak > ceiling) throw new Error("La copia superó el techo de pico verdadero. Elige un techo más bajo y reintenta.");
         break;
       }
-      default:
-        throw new Error("Operación desconocida.");
     }
     const bytes = await readFile(/*turbopackIgnore: true*/ output);
     return new Response(bytes, { headers: {
@@ -104,7 +107,10 @@ export async function POST(request: Request) {
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Falló el procesamiento." }, { status: 422 });
   } finally {
-    try { if (directory) await rm(directory, { recursive: true, force: true }); }
-    finally { busy = false; }
+    try {
+      if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch {
+      console.warn("SIGNATURE no pudo eliminar los archivos temporales del último proceso.");
+    } finally { busy = false; }
   }
 }

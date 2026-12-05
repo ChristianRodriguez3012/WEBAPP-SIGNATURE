@@ -14,7 +14,7 @@ Music workflow tools. Siete módulos de producción musical que se ejecutan desd
 1. Copia `.env.example` como `.env.local` desde la raíz del proyecto.
 2. Crea una [clave de Gemini API](https://aistudio.google.com/apikey), ponla en `GEMINI_API_KEY` y reinicia el servidor. La clave se lee solo en el servidor. La disponibilidad y cuota dependen de tu cuenta y del modelo.
 3. Puedes cambiar por separado `GEMINI_TEXT_MODEL`, `GEMINI_IMAGE_MODEL` y `GEMINI_TRANSCRIPTION_MODEL`. Los modelos por defecto proceden de los [ejemplos del SDK oficial](https://github.com/googleapis/js-genai) y del [ejemplo oficial de audio](https://github.com/google-gemini/cookbook/blob/main/quickstarts/Audio.ipynb).
-4. TAKENOTE te pide autorización antes de enviar el audio a Gemini Files API. SIGNATURE solicita eliminar el archivo al terminar. Si falla la eliminación, Gemini gestiona la caducidad del archivo. El modo manual mantiene el audio en tu equipo.
+4. TAKENOTE te pide autorización antes de enviar el audio a Gemini Files API. SIGNATURE valida el formato y la duración antes de enviarlo y solicita eliminar el archivo al terminar. Gemini gestiona la caducidad si el borrado falla. El modo manual mantiene el audio en tu equipo.
 
 ## 3. Usar los módulos
 
@@ -22,9 +22,9 @@ Music workflow tools. Siete módulos de producción musical que se ejecutan desd
 2. **DROPKIT**. Elige audio y portada, corrige los datos extraídos del nombre y prepara metadatos localmente o con Gemini. Puedes copiar cada campo o el conjunto. Renderiza un MP4 H.264/AAC de 720p. Sube el archivo en YouTube Studio.
 3. **SLEEVE**. Escribe el nombre o importa el título de DROPKIT. Edita el prompt, elige 1:1 o 16:9 y descarga la portada PNG/JPG que devuelva Gemini.
 4. **STAMP**. Descarga una copia etiquetada. Para MP3 usa ID3v2.3. Para WAV PCM escribe las etiquetas compatibles y ofrece JSON lateral y una copia aparte de la portada. El original se lee sin sobrescribirlo.
-5. **INDEX**. Busca, filtra y edita tu catálogo en el almacenamiento de este navegador. Usa exportación e importación JSON como copia de seguridad. El estado de publicación se registra manualmente.
+5. **INDEX**. Busca, filtra y edita tu catálogo en el almacenamiento de este navegador. Usa exportación e importación JSON como copia de seguridad. Las importaciones agregan registros nuevos y conservan los existentes. El estado de publicación se registra manualmente.
 6. **DEALPACK**. Ingresa tus términos, los datos de la licencia y los archivos. Descarga un PDF sin firma o un ZIP con el documento y los archivos originales. Usa texto latino sin emojis para el PDF.
-7. **LEVEL**. Mide WAV PCM con FFmpeg EBU R128. Aplica una ganancia fija limitada por el techo dBTP, escucha ambas versiones con la opción de igualar ganancia y exporta PCM de 24 bits. El indicador de escala completa avisa de posible clipping. El perfil experimental Antian interpreta «−2» como techo de **−2 dBTP**, con objetivo editable de −14 LUFS. Son valores de trabajo, y el volumen de reproducción varía según la plataforma y el contexto.
+7. **LEVEL**. Mide WAV PCM con FFmpeg EBU R128. Aplica una ganancia fija limitada por el techo dBTP, escucha ambas versiones con la opción de igualar ganancia y exporta PCM de 24 bits. El indicador de escala completa avisa de posible clipping. La lectura de corto plazo usa la última ventana de tres segundos. El indicador queda vacío cuando esa ventana es silenciosa o el archivo es demasiado corto. El perfil experimental Antian interpreta «−2» como techo de **−2 dBTP**, con objetivo editable de −14 LUFS. Son valores de trabajo, y el volumen de reproducción varía según la plataforma y el contexto.
 
 ## 4. Límites y archivos
 

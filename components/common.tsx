@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { cloneElement, useEffect, useId, useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Fields } from "../lib/fields";
 import { durationOf, fileCheck } from "../lib/client-media";
 
 export function useJob() {
   const [state, setState] = useState({ busy: false, error: "", message: "" });
   const active = useRef(false);
-  async function run(message: string, task: () => Promise<void> | void, success = "Listo.") {
+  async function run(message: string, task: () => Promise<void | string> | void | string, success = "Listo.") {
     if (active.current) return;
     active.current = true;
     setState({ busy: true, error: "", message });
     try {
-      await task();
-      setState({ busy: false, error: "", message: success });
+      const result = await task();
+      setState({ busy: false, error: "", message: result || success });
     } catch (error) {
       setState({ busy: false, error: error instanceof Error ? error.message : "La operación falló. Reintenta.", message: "" });
     } finally { active.current = false; }
@@ -27,12 +27,13 @@ export function Status({ busy, error, message }: ReturnType<typeof useJob>) {
     <p role="alert" className="error">{error}</p> : message && <p>{message}</p>}</div>;
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="field"><span>{label}</span>{children}</label>;
+export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  return <div className="field"><label htmlFor={id}>{label}</label>{cloneElement(children, { id })}</div>;
 }
 
-export function CodeFields({ labels, values, update }: {
-  labels: Fields; values: Fields; update: (fields: Fields) => void;
+export function CodeFields({ labels, values, update, readOnly }: {
+  labels: Fields; values: Fields; update: (fields: Fields) => void; readOnly?: boolean;
 }) {
   const [feedback, setFeedback] = useState("");
   const id = useId();
@@ -47,7 +48,7 @@ export function CodeFields({ labels, values, update }: {
       <div className="code" key={key}>
         <div className="code-head"><label htmlFor={id + "-" + key}>{label}</label>
           <button type="button" className="quiet" aria-label={"Copiar " + label} onClick={() => copy(values[key] ?? "", label)}>Copiar</button></div>
-        <textarea id={id + "-" + key} value={values[key] ?? ""}
+        <textarea id={id + "-" + key} value={values[key] ?? ""} readOnly={readOnly}
           onChange={event => update({ ...values, [key]: event.target.value })} rows={key === "lyrics" || key === "lrc" || key === "prompt" || key === "description" ? 4 : 2} spellCheck={false} />
       </div>
     )}</div>
@@ -58,9 +59,9 @@ export function CodeFields({ labels, values, update }: {
   </div>;
 }
 
-export function FilePicker({ label, kind, limit, durationLimit, file, onFile }: {
+export function FilePicker({ label, kind, limit, durationLimit, file, onFile, disabled }: {
   label: string; kind: "audio" | "image" | "wav"; limit: number; durationLimit?: number;
-  file?: File; onFile: (file: File, duration?: number) => void;
+  file?: File; disabled?: boolean; onFile: (file: File, duration?: number) => void;
 }) {
   const [message, setMessage] = useState("");
   const [duration, setDuration] = useState<number>();
@@ -68,9 +69,10 @@ export function FilePicker({ label, kind, limit, durationLimit, file, onFile }: 
   const accept = { audio: ".wav,.mp3", image: ".jpg,.jpeg,.png", wav: ".wav" }[kind];
   return <div className="picker">
     <Field label={label}>
-      <input type="file" accept={accept} onChange={async event => {
-        const next = event.target.files?.[0];
-        event.target.value = "";
+      <input type="file" accept={accept} disabled={disabled} onChange={async event => {
+        const input = event.currentTarget;
+        const next = input.files?.[0];
+        input.value = "";
         if (!next) return;
         const current = ++selected.current;
         setMessage("Validando archivo…");
@@ -80,9 +82,10 @@ export function FilePicker({ label, kind, limit, durationLimit, file, onFile }: 
           const seconds = kind === "image" ? undefined : await durationOf(next);
           if (seconds && durationLimit && seconds > durationLimit) throw new Error("Duración superior a " + durationLimit + " segundos.");
           if (selected.current !== current) return;
+          setMessage("");
+          if (input.disabled) return;
           setDuration(seconds);
           onFile(next, seconds);
-          setMessage("");
         } catch (error) {
           if (selected.current === current) setMessage((error as Error).message);
         }
