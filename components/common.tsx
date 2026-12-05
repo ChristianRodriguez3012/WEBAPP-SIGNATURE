@@ -3,6 +3,7 @@
 import { cloneElement, useEffect, useId, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { Fields } from "../lib/fields";
+import { usePlayback } from "./playback-context";
 import { durationOf, fileCheck } from "../lib/client-media";
 
 export function useJob() {
@@ -68,6 +69,7 @@ export function FilePicker({ label, kind, limit, durationLimit, file, onFile, di
   label: string; kind: "audio" | "image" | "wav"; limit: number; durationLimit?: number;
   file?: File; disabled?: boolean; onFile: (file: File, duration?: number) => void;
 }) {
+  const playback = usePlayback();
   const [message, setMessage] = useState("");
   const [duration, setDuration] = useState<number>();
   const selected = useRef(0);
@@ -89,6 +91,7 @@ export function FilePicker({ label, kind, limit, durationLimit, file, onFile, di
       if (input.current?.disabled) return;
       setDuration(seconds);
       onFile(next, seconds);
+      if (kind !== "image") playback?.selectAudio(next);
     } catch (error) {
       if (selected.current === current) setMessage((error as Error).message);
     }

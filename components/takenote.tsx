@@ -6,9 +6,11 @@ import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
 import { cleanLrc, formatMark, hasLineTime, lyricLanguages, parseLyrics } from "../lib/lyrics";
 import { MiB, type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import { usePlayback } from "./playback-context";
 import { AiMark, GeminiSetup } from "./studio-ui";
 
 export function Takenote({ limits, geminiReady }: { limits: typeof defaults; geminiReady: boolean }) {
+  const playback = usePlayback();
   const [audio, setAudio] = useState<File>();
   const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
   const [consent, setConsent] = useState(false);
@@ -83,7 +85,7 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
         <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={changeAudio} />
         {audioUrl && <div className="transport">
           <audio src={audioUrl} controls ref={player} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
-            onSeeked={event => setTime(event.currentTarget.currentTime)} />
+            onSeeking={() => playback?.pauseMonitor()} onSeeked={event => setTime(event.currentTarget.currentTime)} />
           <span className="timecode">{formatMark(time)}</span>
         </div>}
       </Panel>
@@ -104,7 +106,7 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
       <header className="lyric-toolbar">
         <div className="segmented" aria-label="Vista de la letra">
           {([["lyrics", "Reproductor"], ["edit", "Editar letra"], ["notes", "Observaciones"]] as const).map(([key, label]) =>
-            <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}>{label}</button>)}
+            <button key={key} type="button" aria-pressed={mode === key} onClick={() => { playback?.pauseMonitor(); setMode(key); }}>{label}</button>)}
         </div>
         <button className="quiet" disabled={!values.lyrics.trim() && !values.lrc.trim()} onClick={async () => {
           try {
@@ -122,14 +124,14 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
           return <button key={index} ref={current ? activeRef : undefined}
             className={"lyric-line" + (current ? " current" : "") + (line.time === null ? " untimed" : "")}
             aria-current={current ? "true" : undefined}
-            onClick={() => { if (player.current && line.time !== null) { player.current.currentTime = line.time; setTime(line.time); } }}>
+            onClick={() => { if (player.current && line.time !== null) { playback?.pauseMonitor(); player.current.currentTime = line.time; setTime(line.time); } }}>
             {line.words.map((word, position) => <span key={position}
               className={current && word.time !== null && word.time <= time ? "spoken" : ""}>{word.text}</span>)}
           </button>;
         }) : <div className="lyric-empty"><div className="lyric-pulse" aria-hidden="true"><i /><i /><i /><i /><i /></div>
           <h2>Tu letra, en movimiento</h2>
           <p>Carga un tema y transcríbelo. Si ya tienes la letra, pégala para empezar a marcar los tiempos.</p>
-          <button onClick={() => setMode("edit")}>Pegar letra</button>
+          <button onClick={() => { playback?.pauseMonitor(); setMode("edit"); }}>Pegar letra</button>
         </div>}
       </div>}
       {mode === "edit" && <div className="lyric-editor">

@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { emptyFields, metadataLabels, type Fields } from "../lib/fields";
 import type { defaults } from "../lib/limits";
 import { Dropkit, Sleeve } from "./creation";
+import { AudioDock } from "./audio-dock";
+import { PlaybackContext } from "./playback-context";
 import { Takenote } from "./takenote";
 import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
@@ -31,11 +33,36 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
   const [shared, setShared] = useState<Fields>(() => emptyFields(metadataLabels));
   const [art, setArt] = useState<File>();
   const [sleeveBrief, setSleeveBrief] = useState<Fields>();
+  const [track, setTrack] = useState<File>();
+  const monitor = useRef<HTMLAudioElement>(null);
+  const playing = useRef<HTMLMediaElement | null>(null);
+  const selectAudio = useCallback((file: File) => {
+    monitor.current?.pause();
+    setTrack(file);
+  }, []);
+  const pauseMonitor = useCallback(() => { monitor.current?.pause(); }, []);
+  const playback = useMemo(() => ({ selectAudio, pauseMonitor }), [selectAudio, pauseMonitor]);
+
+  function navigate(next: typeof selected) {
+    if (next === selected) return;
+    if (next === "takenote") pauseMonitor();
+    if (playing.current !== monitor.current) playing.current?.pause();
+    setSelected(next);
+  }
+
+  function claimPlayback(event: SyntheticEvent<HTMLDivElement>) {
+    const media = event.target;
+    if (!(media instanceof HTMLMediaElement) || media.paused) return;
+    if (media.closest("[hidden]")) { media.pause(); return; }
+    if (playing.current !== media) playing.current?.pause();
+    playing.current = media;
+  }
+
   const current = modules.find(item => item.id === selected)!;
   const content = {
     takenote: <Takenote limits={limits} geminiReady={geminiReady} />,
     dropkit: <Dropkit limits={limits} share={setShared} coverFromSleeve={art} geminiReady={geminiReady}
-      openSleeve={fields => { setShared(fields); setSleeveBrief({ ...fields }); setSelected("sleeve"); }} />,
+      openSleeve={fields => { setShared(fields); setSleeveBrief({ ...fields }); navigate("sleeve"); }} />,
     sleeve: <Sleeve imported={shared} incoming={sleeveBrief} geminiReady={geminiReady} shareCover={setArt} />,
     stamp: <Stamp limits={limits} imported={shared} coverFromSleeve={art} />,
     index: <IndexTool imported={shared} youtubeReady={youtubeReady} />,
@@ -43,7 +70,8 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
     level: <Level limits={limits} />,
   };
 
-  return <div className="shell" style={{ "--accent": current.color } as CSSProperties}>
+  return <PlaybackContext.Provider value={playback}>
+    <div className="shell with-audio-dock" style={{ "--accent": current.color } as CSSProperties} onPlayCapture={claimPlayback}>
     <aside className="sidebar">
       <header className="brand">
         <div className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></div>
@@ -52,7 +80,7 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
       <nav aria-label="Módulos">
         {modules.map(module => <button key={module.id} aria-current={selected === module.id ? "page" : undefined}
           style={{ "--module-color": module.color } as CSSProperties}
-          className={selected === module.id ? "module active" : "module"} onClick={() => setSelected(module.id)}>
+          className={selected === module.id ? "module active" : "module"} onClick={() => navigate(module.id)}>
           <span className="glyph"><ModuleIcon path={module.path} /></span>
           <span><strong>{module.name}</strong><small>{module.label}</small></span>
         </button>)}
@@ -67,5 +95,7 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
       </header>
       {modules.map(module => <div className="module-work" key={module.id} hidden={selected !== module.id}>{content[module.id]}</div>)}
     </main>
-  </div>;
+    <AudioDock track={track} player={monitor} audioLimit={limits.audio} selectAudio={selectAudio} />
+    </div>
+  </PlaybackContext.Provider>;
 }
