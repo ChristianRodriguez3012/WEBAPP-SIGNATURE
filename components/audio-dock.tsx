@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { basename, fileCheck } from "../lib/client-media";
 import { useBlobUrl } from "./common";
 
@@ -154,6 +154,7 @@ export function AudioDock({ track, player, audioLimit, selectAudio }: {
       <div className="dock-timeline">
         <time>{clock(time)}</time>
         <input type="range" aria-label="Posición del audio local" aria-valuetext={clock(time) + " de " + clock(duration)}
+          style={{ "--played": duration ? Math.min(100, time / duration * 100) + "%" : "0%" } as CSSProperties}
           min={0} max={duration || 1} step={0.01} disabled={!duration} value={duration ? Math.min(time, duration) : 0}
           onChange={event => { if (player.current) { player.current.currentTime = Number(event.currentTarget.value); setTime(player.current.currentTime); } }} />
         <time>{clock(duration)}</time>
@@ -166,7 +167,8 @@ export function AudioDock({ track, player, audioLimit, selectAudio }: {
           onClick={() => { if (player.current) { player.current.muted = !muted; setMuted(!muted); } }}>
           <Icon name={muted || volume === 0 ? "muted" : "volume"} />
         </button>
-        <input type="range" aria-label="Volumen del reproductor local" min={0} max={1} step={0.01} value={muted ? 0 : volume}
+        <input type="range" aria-label="Volumen del reproductor local" style={{ "--played": (muted ? 0 : volume * 100) + "%" } as CSSProperties}
+          min={0} max={1} step={0.01} value={muted ? 0 : volume}
           onChange={event => { if (player.current) {
             const next = Number(event.currentTarget.value);
             player.current.muted = false;

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Channel } from "./channel";
 import { download, request } from "../lib/client-media";
-import { AiMark, Chips, GeminiSetup, Review } from "./studio-ui";
+import { Chips, GeminiSetup, Review } from "./studio-ui";
 import { blankEntry, catalogKey, entryStatuses, isEntry, readCatalog, sameEntry, storedCatalog, updateCatalog, type CatalogEntry } from "../lib/catalog";
 import { MiB, type defaults } from "../lib/limits";
 import type { Fields } from "../lib/fields";
@@ -199,12 +199,12 @@ export function Dealpack({ limits, imported, geminiReady, localMedia }: {
           <datalist id="deal-currencies">{["USD", "PEN", "EUR", "MXN", "COP", "ARS", "CLP"].map(currency => <option key={currency} value={currency} />)}</datalist>
         </div>
         <Chips options={["0", "29.99", "49.99", "99.99"]} value={fields.price} onSelect={price => set("price", price)} />
-        <div className="actions">{geminiReady ? <button className="ai-action" disabled={job.busy || !fields.beat.trim()}
+        <div className="actions">{geminiReady ? <button disabled={job.busy || !fields.beat.trim()}
           onClick={() => job.run("Revisando presentación de la ficha…", async () => {
             const metadata = Object.fromEntries(Object.keys(dealLabels).map(key => [key, fields[key]]));
             const next: Fields = await (await request("ai", { action: "deal", text: JSON.stringify(metadata) })).json();
             setProposal({ ...next, price: fields.price, currency: fields.currency, kind: fields.kind });
-          })}><AiMark /> Revisar presentación</button> : <GeminiSetup />}</div>
+          })}>Revisar presentación</button> : <GeminiSetup />}</div>
         {proposal && <Review key={JSON.stringify(proposal)} proposed={proposal} current={fields} labels={dealLabels}
           apply={changes => { setFields(previous => ({ ...previous, ...changes })); setProposal(undefined); }} />}
       </Panel>

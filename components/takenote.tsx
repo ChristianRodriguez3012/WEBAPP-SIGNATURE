@@ -7,7 +7,7 @@ import { cleanLrc, formatMark, hasLineTime, lyricLanguages, parseLyrics } from "
 import { MiB, type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 import { usePlayback } from "./playback-context";
-import { AiMark, GeminiSetup } from "./studio-ui";
+import { GeminiSetup } from "./studio-ui";
 
 export function Takenote({ limits, geminiReady }: { limits: typeof defaults; geminiReady: boolean }) {
   const playback = usePlayback();
@@ -96,8 +96,8 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
         {geminiReady ? <>
           <label className="check"><input type="checkbox" disabled={job.busy || !audio} checked={consent} onChange={event => setConsent(event.target.checked)} />
             Autorizo enviar a Gemini el audio de transcripción{audio && audio.size > limits.transcription * MiB ? " como copia ligera creada en mi equipo" : ""}.</label>
-          <button className="primary ai-action" disabled={job.busy || !audio || !consent}
-            onClick={() => job.run("Preparando audio y marcas de tiempo…", transcribe)}><AiMark /> Transcribir</button>
+          <button className="primary" disabled={job.busy || !audio || !consent}
+            onClick={() => job.run("Preparando audio y marcas de tiempo…", transcribe)}>Transcribir</button>
         </> : <GeminiSetup />}
         <Status {...job} />
       </Panel>
@@ -128,9 +128,9 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
             {line.words.map((word, position) => <span key={position}
               className={current && word.time !== null && word.time <= time ? "spoken" : ""}>{word.text}</span>)}
           </button>;
-        }) : <div className="lyric-empty"><div className="lyric-pulse" aria-hidden="true"><i /><i /><i /><i /><i /></div>
-          <h2>Tu letra, en movimiento</h2>
-          <p>Carga un tema y transcríbelo. Si ya tienes la letra, pégala para empezar a marcar los tiempos.</p>
+        }) : <div className="lyric-empty">
+          <h2>Letra sincronizada</h2>
+          <p>Carga un audio o pega la letra para empezar.</p>
           <button onClick={() => { playback?.pauseMonitor(); setMode("edit"); }}>Pegar letra</button>
         </div>}
       </div>}

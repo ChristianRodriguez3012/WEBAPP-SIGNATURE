@@ -89,9 +89,8 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
     </aside>
     <main className="workspace">
       <header className="hero" key={selected}>
-        <div className="hero-symbol"><ModuleIcon path={current.path} /></div>
-        <div><div className="eyebrow">{current.label}</div><h1>{current.name}</h1></div>
-        <span className="head-divider" />
+        <h1>{current.name}</h1>
+        <p>{current.label}</p>
       </header>
       {modules.map(module => <div className="module-work" key={module.id} hidden={selected !== module.id}>{content[module.id]}</div>)}
     </main>

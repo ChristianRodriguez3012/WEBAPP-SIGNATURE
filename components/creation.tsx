@@ -5,7 +5,7 @@ import { basename, download, media, request } from "../lib/client-media";
 import { emptyFields, extractName, metadataLabels, sleeveLabels, youtubeDraft, youtubeLabels, type Fields } from "../lib/fields";
 import type { defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
-import { AiMark, Chips, GeminiSetup, Review } from "./studio-ui";
+import { Chips, CoverPlaceholder, GeminiSetup, Review } from "./studio-ui";
 
 type Limits = typeof defaults;
 type SharedProps = { coverFromSleeve?: File; geminiReady: boolean };
@@ -40,9 +40,9 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
   return <div className="release-layout">
     <div className="stack">
       <Panel title="Composición del video">
-        <div className="cover-preview" data-loaded={Boolean(coverUrl)}>
+        <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}>
           {currentVideo && videoUrl ? <video src={videoUrl} poster={coverUrl || undefined} controls preload="metadata" aria-label="Vista previa del MP4" /> :
-            coverUrl ? <img src={coverUrl} alt="Portada del video" /> : <div className="cover-empty"><span aria-hidden="true">▣</span><span>Elige una portada</span></div>}
+            coverUrl ? <img src={coverUrl} alt="Portada del video" /> : <CoverPlaceholder label="Sin portada" />}
         </div>
         <div className="row">
           <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio}
@@ -71,13 +71,13 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
         <header className="track-facts"><div><small>{source || "Beat"}</small><h3>{data.title || "Selecciona un archivo"}</h3></div>
           {data.bpm && <span><b>{data.bpm}</b> BPM</span>}{data.key && <span>{data.key}</span>}</header>
         <div className="actions">
-          <button className="ai-action" disabled={!audio || !geminiReady || nameJob.busy} onClick={() => nameJob.run("Interpretando el nombre…", async () => {
+          <button disabled={!audio || !geminiReady || nameJob.busy} onClick={() => nameJob.run("Interpretando el nombre…", async () => {
             const proposal: Fields = await (await request("ai", { action: "filename", text: audio?.name })).json();
             setSuggested(proposal);
-          })}><AiMark /> Sugerir datos</button>
-          <button className="ai-action" disabled={!geminiReady || !data.title.trim() || nameJob.busy} onClick={() => nameJob.run("Revisando escritura…", async () => {
+          })}>Sugerir datos</button>
+          <button disabled={!geminiReady || !data.title.trim() || nameJob.busy} onClick={() => nameJob.run("Revisando escritura…", async () => {
             setSuggested(await (await request("ai", { action: "reviewBeat", text: JSON.stringify(data) })).json());
-          })}><AiMark /> Revisar escritura</button>
+          })}>Revisar escritura</button>
           <button disabled={!data.title.trim()} onClick={() => share(data)}>Compartir con otros módulos</button>
         </div>
         {suggested && <Review key={JSON.stringify(suggested)} proposed={suggested} current={data} labels={metadataLabels}
@@ -89,17 +89,17 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
       </Panel>
     </div>
     <Panel title="Preparar publicación">
-      <div className="launch-preview"><span className="launch-play" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path d="M6 3.5 16 10 6 16.5Z" /></svg></span><div>
-        <b>{outputs.title || data.title || "Tu próximo lanzamiento"}</b>
-        <small>{outputs.description || "Título, descripción y palabras clave para YouTube Studio."}</small>
-      </div></div>
+      {data.title || outputs.title ? <div className="launch-preview">
+        <strong>{outputs.title || data.title}</strong>
+        {outputs.description && <small>{outputs.description}</small>}
+      </div> : <p>Selecciona un audio para preparar los metadatos de YouTube.</p>}
       <div className="actions">
-        {geminiReady ? <button className="primary ai-action" disabled={youtubeJob.busy || !data.title.trim()} onClick={() => youtubeJob.run("Generando metadatos…", async () => {
+        {geminiReady ? <button className="primary" disabled={youtubeJob.busy || !data.title.trim()} onClick={() => youtubeJob.run("Generando metadatos…", async () => {
           setOutputs(await (await request("ai", { action: "youtube", text: JSON.stringify(data) })).json());
-        })}><AiMark /> Crear metadatos con Gemini</button> : <GeminiSetup />}
+        })}>Crear metadatos con Gemini</button> : <GeminiSetup />}
         <button disabled={youtubeJob.busy || !data.title.trim()} onClick={() => setOutputs(youtubeDraft(data))}>Completar con mis datos</button>
       </div>
-      <p>«Completar con mis datos» arma un borrador con tu ficha. Puedes editarlo y pegarlo en YouTube Studio.</p>
+      {data.title && <p>Usa la ficha del beat como base y edita el resultado antes de copiarlo a YouTube Studio.</p>}
       <details className="disclosure" open={Boolean(Object.values(outputs).some(value => value.trim()))}>
         <summary>Editar y copiar metadatos</summary>
         <CodeFields labels={youtubeLabels} values={outputs} update={setOutputs} readOnly={youtubeJob.busy} />
@@ -163,9 +163,9 @@ export function Sleeve({ imported, incoming, geminiReady, shareCover }: { import
       </Panel>
       <Panel title="Dirección visual">
         <div className="actions">
-          <button className="primary ai-action" disabled={!geminiReady || job.busy || !beat.title.trim()} onClick={() => job.run("Diseñando el prompt…", async () => {
+          <button className="primary" disabled={!geminiReady || job.busy || !beat.title.trim()} onClick={() => job.run("Diseñando el prompt…", async () => {
             setValues(await (await request("ai", { action: "sleeve", text: JSON.stringify(brief()) })).json());
-          })}><AiMark /> Crear prompt con Gemini</button>
+          })}>Crear prompt con Gemini</button>
           <button disabled={job.busy || !beat.title.trim()} onClick={() => {
             const info = brief();
             setValues({ ...values, references: info.references.join(", "), prompt: [
@@ -184,15 +184,15 @@ export function Sleeve({ imported, incoming, geminiReady, shareCover }: { import
     <Panel title="Lienzo de portada">
       <div className="actions"><Chips options={["1:1", "16:9"]} value={aspect} onSelect={setAspect} /><small>{aspect === "1:1" ? "Cuadrado" : "Horizontal"}</small></div>
       <div className="cover-preview" style={{ aspectRatio: aspect === "1:1" ? "1" : "16 / 9" }} data-loaded={Boolean(url)}>
-        {url ? <img src={url} alt="Portada musical generada" /> : <div className="cover-empty"><span aria-hidden="true">◇</span><span>Tu portada {aspect}</span></div>}
+        {url ? <img src={url} alt="Portada musical generada" /> : <CoverPlaceholder label={"Lienzo " + aspect} />}
       </div>
-      {geminiReady ? <button className="primary ai-action" disabled={job.busy || !values.prompt.trim()}
+      {geminiReady ? <button className="primary" disabled={job.busy || !values.prompt.trim()}
         onClick={() => job.run("Generando la portada…", async () => {
           const blob = await (await request("ai", { action: "image", text: values.prompt, aspect })).blob();
           const next = new File([blob], "sleeve-" + aspect.replace(":", "x") + (blob.type === "image/jpeg" ? ".jpg" : ".png"), { type: blob.type });
           setImage(next);
           shareCover(next);
-        })}><AiMark /> Generar portada</button> : <GeminiSetup />}
+        })}>Generar portada</button> : <GeminiSetup />}
       {image && <div className="actions"><button onClick={() => download(image, image.name)}>Descargar portada</button><small>También disponible en DROPKIT y STAMP.</small></div>}
       <Status {...job} />
     </Panel>

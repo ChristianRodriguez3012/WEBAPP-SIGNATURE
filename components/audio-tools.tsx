@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { basename, download, media } from "../lib/client-media";
 import { emptyFields, metadataLabels, type Fields } from "../lib/fields";
 import type { defaults } from "../lib/limits";
+import { CoverPlaceholder } from "./studio-ui";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 
 type Limits = typeof defaults;
@@ -18,8 +19,8 @@ export function Stamp({ limits, imported, coverFromSleeve }: { limits: Limits; i
   const coverUrl = useBlobUrl(cover);
   return <div className="columns">
     <Panel title="Archivo y portada">
-      <div className="cover-preview">{coverUrl ? <img src={coverUrl} alt="Portada para las etiquetas" /> :
-        <div className="cover-empty"><span aria-hidden="true">◇</span><span>Portada del lanzamiento</span></div>}</div>
+      <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}>{coverUrl ? <img src={coverUrl} alt="Portada para las etiquetas" /> :
+        <CoverPlaceholder label="Sin portada" />}</div>
       <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={setAudio} />
       <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} disabled={job.busy} onFile={setCover} />
       <button disabled={!coverFromSleeve || job.busy} onClick={() => setCover(coverFromSleeve)}>Usar portada de SLEEVE</button>

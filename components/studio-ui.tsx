@@ -3,13 +3,20 @@
 import { useState } from "react";
 import { CodeFields } from "./common";
 
-export function AiMark() {
-  return <svg aria-hidden="true" className="ai-mark" viewBox="0 0 20 20" fill="none"><path d="M10 1.7c.8 4.6 3.7 7.5 8.3 8.3-4.6.8-7.5 3.7-8.3 8.3C9.2 13.7 6.3 10.8 1.7 10 6.3 9.2 9.2 6.3 10 1.7Z" fill="currentColor" /></svg>;
+export function CoverPlaceholder({ label }: { label: string }) {
+  return <div className="cover-empty">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+      <circle cx="9" cy="9" r="1.5" />
+      <path d="m4 17 4.5-4.5 3 3 4-4 4.5 4.5" />
+    </svg>
+    <span>{label}</span>
+  </div>;
 }
 
 export function GeminiSetup() {
   return <details className="setup-note">
-    <summary><AiMark /> Configurar Gemini</summary>
+    <summary>Configurar Gemini</summary>
     <p>Copia <code>.env.example</code> a <code>.env.local</code> y guarda la clave en <code>GEMINI_API_KEY</code>. Reinicia SIGNATURE para activarla.</p>
     <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Obtener clave en Google AI Studio ↗</a>
   </details>;
