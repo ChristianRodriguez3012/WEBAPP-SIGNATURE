@@ -43,13 +43,13 @@ video{border-radius:8px;max-height:550px}
 .brand-mark i{width:3px;height:10px;transform:rotate(22deg);border-radius:4px;background:#252527}
 .brand-mark i:nth-child(2){height:18px}.brand-mark i:nth-child(3){height:14px}
 .sidebar nav{display:grid;gap:3px}
-.module{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:1px solid transparent;padding:7px 9px;min-height:46px}
+.module{--mark-surface:var(--sidebar);position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:1px solid transparent;padding:7px 9px;min-height:46px}
 .module strong{letter-spacing:.045em;font-size:.74rem;font-weight:680}
 .module small{display:block;margin-top:2px;font-size:.68rem;font-weight:450}
-.glyph{color:color-mix(in srgb,var(--module-color) 55%,#94949a);flex:0 0 30px;display:grid;place-items:center;width:30px;height:27px}
-.glyph svg{width:28px;height:25px}
-.module:hover:not(:disabled){background:#27272a;border-color:transparent}
-.module.active,.module.active:hover:not(:disabled){background:#303033;border-color:#39393c;color:var(--text)}
+.glyph{color:color-mix(in srgb,var(--module-color) 55%,#94949a);flex:0 0 33px;display:grid;place-items:center;width:33px;height:33px}
+.glyph svg{display:block;width:33px;height:33px}
+.module:hover:not(:disabled){--mark-surface:#27272a;background:#27272a;border-color:transparent}
+.module.active,.module.active:hover:not(:disabled){--mark-surface:#303033;background:#303033;border-color:#39393c;color:var(--text)}
 .sidebar-foot{margin-top:auto;padding:13px 6px 0;border-top:1px solid var(--line);font: .65rem var(--mono);color:var(--muted)}
 .sidebar-foot i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#939e94;margin-right:4px}
 .workspace{width:min(100%,1550px);margin:0 auto;padding:28px clamp(18px,3.3vw,52px);align-self:start}
@@ -65,14 +65,15 @@ video{border-radius:8px;max-height:550px}
 .hero-mark {
   display: grid;
   place-items: center;
-  flex: 0 0 47px;
-  height: 47px;
+  --mark-surface: var(--surface);
+  flex: 0 0 56px;
+  height: 56px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
   color: color-mix(in srgb, var(--accent) 72%, #b0aeb1);
 }
-.hero-mark svg { width: 34px; height: 30px; }
+.hero-mark svg { width: 44px; height: 44px; }
 .hero h1 {
   margin: 0;
   color: var(--text);

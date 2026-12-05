@@ -13,38 +13,45 @@ import { Dealpack, IndexTool } from "./library";
 const modules = [
   {
     id: "takenote", name: "TAKENOTE", label: "Letras sincronizadas", initials: "TN", color: "#b7a2ff",
-    mark: "M3 7h11 M8.5 7v7l-2 3.5 4-1.5-2 4v4 M18 24V7l10 17V7",
+    symbol: "M4.5 12a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-3 0v-5a1.5 1.5 0 0 1 1.5-1.5Z M9 8a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-3 0v-13A1.5 1.5 0 0 1 9 8Z M13.5 4A1.5 1.5 0 0 1 15 5.5v21a1.5 1.5 0 0 1-3 0v-21A1.5 1.5 0 0 1 13.5 4Z M18 1.5A1.5 1.5 0 0 1 19.5 3v26a1.5 1.5 0 0 1-3 0V3A1.5 1.5 0 0 1 18 1.5Z M22.5 5A1.5 1.5 0 0 1 24 6.5v19a1.5 1.5 0 0 1-3 0v-19A1.5 1.5 0 0 1 22.5 5Z M27 8a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-3 0v-13A1.5 1.5 0 0 1 27 8Z M31.5 12a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-3 0v-5a1.5 1.5 0 0 1 1.5-1.5Z",
   },
   {
     id: "dropkit", name: "DROPKIT", label: "Video para YouTube", initials: "DK", color: "#ffad72",
-    mark: "M3.5 7.5h4a7.5 7.5 0 0 1 0 15h-4z M7.5 12l4.5 3-4.5 3z M19.5 7.5v15m0-7 9-8m-9 8 9 7",
+    symbol: "M7 4h22a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5Z M12.5 8.7v14.6L26 16Z",
   },
   {
-    id: "sleeve", name: "SLEEVE", label: "Arte de portada", initials: "SL", color: "#f69ac7",
-    mark: "M14.5 8H8.3C2.9 8 2.9 15 8.3 15h1.9c5.4 0 5.4 7 0 7H4 M20 7v16h10 M27 7h3v3",
+    id: "sleeve", name: "SLEEVE", label: "Arte de portada", initials: "S", color: "#f69ac7",
+    symbol: "M7 2.5h22a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-20a4 4 0 0 1 4-4Z M6 26h24L22 15l-6 7-4-4-6 8Z M15.5 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   },
   {
-    id: "stamp", name: "STAMP", label: "Etiquetas de audio", initials: "ST", color: "#f5d46f",
-    mark: "M14 8H8c-5.5 0-5.5 7 0 7h1.5c5.5 0 5.5 7 0 7H4 M18 8h12 M24 8v16 M24 18h4l3 3-3 3h-4",
+    id: "stamp", name: "STAMP", label: "Etiquetas de audio", initials: "S", color: "#f5d46f",
+    symbol: "M5 4h11.8a4 4 0 0 1 2.8 1.2l12.5 12.5a3 3 0 0 1 0 4.2l-8.8 8.8a3 3 0 0 1-4.2 0L6.2 17.8A4 4 0 0 1 5 15V4Z M14 11a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 0 1 5.4 0Z",
   },
   {
-    id: "index", name: "INDEX", label: "Catálogo y canal", initials: "IX", color: "#74d5ee",
-    mark: "M4 8h8 M8 8v14 M4 22h8 M17 8l11 14 M28 8 17 22 M4 26h10 M18 26h11",
+    id: "index", name: "INDEX", label: "Catálogo y canal", initials: "I", color: "#74d5ee",
+    symbol: "M6 3h24a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z M8 8h3v3H8Z M15 8h13v3H15Z M8 15h3v3H8Z M15 15h13v3H15Z M8 22h3v3H8Z M15 22h13v3H15Z",
   },
   {
     id: "dealpack", name: "DEALPACK", label: "Paquetes de licencia", initials: "DP", color: "#80dfb9",
-    mark: "M3.5 7.5h4a7.5 7.5 0 0 1 0 15h-4z M20 24V7h7l4 4.5-4 4.5h-7 M20 7l4.5 3v6",
+    symbol: "M3 9.5 17.5 2l14.8 7.5L18 17Z M3 12.5l13.5 7v13.3L4.8 26.5A3.5 3.5 0 0 1 3 23.4Z M19.5 19.5 33 12.5v10.9a3.5 3.5 0 0 1-1.8 3.1l-11.7 6.3Z",
   },
   {
-    id: "level", name: "LEVEL", label: "Sonoridad y picos", initials: "LV", color: "#a4b7ff",
-    mark: "M4 7v17h9 M17 7l5.5 15L28 7 M17.5 24v2 M27.5 21v5 M31 17v9",
+    id: "level", name: "LEVEL", label: "Sonoridad y picos", initials: "L", color: "#a4b7ff",
+    symbol: "M3 21a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 8 21v8.5A1.5 1.5 0 0 1 6.5 31h-2A1.5 1.5 0 0 1 3 29.5Z M11 14a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 16 14v15.5a1.5 1.5 0 0 1-1.5 1.5h-2a1.5 1.5 0 0 1-1.5-1.5Z M19 4a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 24 4v25.5a1.5 1.5 0 0 1-1.5 1.5h-2a1.5 1.5 0 0 1-1.5-1.5Z M27 9a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 32 9v20.5a1.5 1.5 0 0 1-1.5 1.5h-2a1.5 1.5 0 0 1-1.5-1.5Z",
   },
 ] as const;
 
 function ModuleMark({ module }: { module: (typeof modules)[number] }) {
-  return <svg viewBox="0 0 34 30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
-    <title>{module.initials}</title>
-    <path d={module.mark} />
+  const badgeWidth = module.initials.length === 2 ? 15 : 10;
+  const badgeLeft = 35 - badgeWidth;
+
+  return <svg viewBox="0 0 36 36" aria-hidden="true">
+    <path d={module.symbol} fill="currentColor" fillRule="evenodd" />
+    <rect x={badgeLeft} y="24.5" width={badgeWidth} height="10.5" rx="2.4"
+      fill="var(--mark-surface, #1c1c1e)" stroke="currentColor" strokeWidth=".8" />
+    <text x={badgeLeft + badgeWidth / 2} y="32.2" textAnchor="middle" fill="currentColor" fontSize="7.4" fontWeight="750">
+      {module.initials}
+    </text>
   </svg>;
 }
 
