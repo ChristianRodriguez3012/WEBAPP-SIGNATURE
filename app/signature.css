@@ -606,3 +606,37 @@ video{border-radius:8px;max-height:550px}
 .takenote-layer-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .6rem 1rem; }
 .takenote-editor-line > .takenote-editor-line-meta { display: grid; gap: .2rem; }
 .takenote-editor-line-meta small { color: var(--muted); overflow-wrap: anywhere; }
+
+.takenote-project-settings { border: 1px solid var(--line-soft); border-radius: 10px; min-width: 0; }
+.takenote-project-settings > summary { padding: .65rem .8rem; cursor: pointer; }
+.takenote-project-settings > .stack { padding: .3rem .8rem .8rem; }
+.takenote-layout[data-live] {
+  grid-template-columns: minmax(0, .78fr) minmax(0, 1.45fr);
+  gap: clamp(.9rem, 2.4vw, 2.2rem);
+  padding: clamp(1rem, 2.4vw, 2.2rem);
+  background: #202124;
+}
+.takenote-layout[data-live]:not([data-cover])::before { background: #232426; filter: none; }
+.takenote-layout[data-live] .lyric-room { border-color: #ffffff29; background: #ffffff0c; border-radius: 16px; }
+.takenote-layout[data-live] :is(.lyric-toolbar, .lyric-footer) { background: #15191e36; }
+.takenote-layout[data-live] .lyric-stage { height: clamp(360px, 64vh, 740px); padding-top: clamp(2rem, 5vw, 5rem); }
+.takenote-layout[data-live] .lyric-line { color: #dce7ef9c; font-size: clamp(1.45rem, 3vw, 2.65rem); }
+.takenote-layout[data-live] .lyric-line.current { color: #fff; }
+.takenote-layout[data-live] .takenote-adlib { font-size: clamp(1rem, 1.8vw, 1.55rem); }
+.takenote-layout[data-live] .takenote-track { margin: 0; }
+.takenote-layout[data-live] .takenote-track strong { font-size: clamp(1.18rem, 2.3vw, 1.9rem); }
+.takenote-layout[data-live] .takenote-artwork { width: 100%; max-width: 430px; margin-bottom: .7rem; }
+.takenote-layout[data-live] .takenote-project-settings { border-color: #ffffff23; }
+.takenote-live-transport { display: grid; gap: .35rem; }
+.takenote-live-transport input { width: 100%; margin: 0; accent-color: #eaf4fa; }
+.takenote-live-times { display: flex; justify-content: space-between; color: #eaf4fac7; font-variant-numeric: tabular-nums; font-size: .78rem; }
+.takenote-live-actions { display: flex; justify-content: center; align-items: center; gap: clamp(.55rem, 2vw, 1.5rem); }
+.takenote-live-actions button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: transparent; border-color: transparent; }
+.takenote-live-actions .takenote-live-play { width: 56px; height: 56px; background: #ffffff1f; }
+.takenote-live-actions button:hover { background: #ffffff28; }
+.takenote-live-actions svg { width: 21px; height: 21px; fill: currentColor; }
+@media (max-width: 680px) {
+  .takenote-layout[data-live] { grid-template-columns: minmax(0, 1fr); }
+  .takenote-layout[data-live] .takenote-artwork { width: min(52vw, 220px); }
+  .takenote-layout[data-live] .lyric-stage { height: clamp(310px, 52vh, 480px); }
+}

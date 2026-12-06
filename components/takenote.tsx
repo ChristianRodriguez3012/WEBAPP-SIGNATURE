@@ -6,7 +6,7 @@ import { basename, download, request, textFile } from "../lib/client-media";
 import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
 import { formatMark, lyricLanguages, parseLyrics, replaceLyricWord, timedLyricRows } from "../lib/lyrics";
 import { type defaults } from "../lib/limits";
-import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import { CodeFields, Field, FilePicker, Status, useBlobUrl, useJob } from "./common";
 import { TakenoteStemAudio } from "./takenote-stem-audio";
 import { TakenoteTimeline, type TimeRange } from "./takenote-timeline";
 import { usePlayback } from "./playback-context";
@@ -340,25 +340,24 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   }
 
 
-  return <div className="takenote-layout" data-live={mode === "lyrics" || undefined}
+  const immersive = mode === "lyrics" && !!audioUrl;
+  function seekTrack(seconds: number) {
+    if (!player.current) return;
+    playback?.pauseMonitor();
+    player.current.currentTime = Math.max(0, Math.min(duration, seconds));
+    setTime(player.current.currentTime);
+  }
+
+  return <div className="takenote-layout" data-live={immersive || undefined} data-cover={!!coverUrl || undefined}
     style={coverUrl ? { "--takenote-cover": `url("${coverUrl}")` } as CSSProperties : undefined}>
     <div className="stack">
-      <Panel title="Transcribir un audio">
-        {localMedia && <div className="segmented" aria-label="Formato del proyecto">
-          <button type="button" disabled={job.busy} aria-pressed={inputMode === "full-mix"}
-            onClick={() => setInputMode("full-mix")}>Full Mix</button>
-          <button type="button" disabled={job.busy} aria-pressed={inputMode === "multitrack"}
-            onClick={() => setInputMode("multitrack")}>Multitrack</button>
-        </div>}
-        <FilePicker label="Seleccionar audio" kind="audio" limit={localMedia ? 4095 : limits.audio} file={audio} disabled={job.busy} onFile={changeAudio} />
-        {source && !audio && <p>Vuelve a seleccionar {source.name} para escuchar el borrador.</p>}
         {audio && mode === "lyrics" && <div className="takenote-track">
           {coverUrl && <div className="takenote-artwork" role="img" aria-label="Portada de la canción" />}
           <strong>{facts?.title || name}</strong>
           {facts?.artist && <span>{facts.artist}</span>}
         </div>}
         {audioUrl && <div className="transport">
-          <audio src={audioUrl} controls ref={player} onPlay={() => synchronizeStems(true)} onPause={() => synchronizeStems(false)} onEnded={() => synchronizeStems(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
+          <audio src={audioUrl} controls={!immersive} ref={player} onPlay={() => synchronizeStems(true)} onPause={() => synchronizeStems(false)} onEnded={() => synchronizeStems(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
             onVolumeChange={event => {
               for (const stem of stemPlayers.current.values()) {
                 stem.volume = event.currentTarget.volume;
@@ -374,44 +373,75 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               if (element) stemPlayers.current.set(channel.id, element);
               else stemPlayers.current.delete(channel.id);
             }} />)}
-          <span className="timecode">{formatMark(time)}</span>
+          {immersive ? <div className="takenote-live-transport">
+            <input aria-label="Posición de reproducción" type="range" min={0} max={duration || 0}
+              step={0.01} value={Math.min(time, duration)} onChange={event => seekTrack(Number(event.target.value))} />
+            <div className="takenote-live-times"><time>{formatMark(time)}</time><time>{formatMark(duration)}</time></div>
+            <div className="takenote-live-actions">
+              <button type="button" aria-label="Retroceder diez segundos" onClick={() => seekTrack(time - 10)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 3 12l8 6V6Zm10 0-8 6 8 6V6Z" /></svg>
+              </button>
+              <button type="button" className="takenote-live-play" aria-label={playing ? "Pausar" : "Reproducir"} onClick={() => {
+                if (!player.current) return;
+                if (player.current.paused) void player.current.play().catch(() => {});
+                else player.current.pause();
+              }}><svg viewBox="0 0 24 24" aria-hidden="true">{playing
+                ? <path d="M5 4h5v16H5zm9 0h5v16h-5z" />
+                : <path d="M7 4v16l14-8z" />}</svg></button>
+              <button type="button" aria-label="Adelantar diez segundos" onClick={() => seekTrack(time + 10)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 8 6-8 6V6Zm10 0 8 6-8 6V6Z" /></svg>
+              </button>
+            </div>
+          </div> : <span className="timecode">{formatMark(time)}</span>}
         </div>}
-        <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value as TranscriptionLanguage)}>
-          {Object.entries(lyricLanguages).filter(([key]) => ["auto", "es", "en"].includes(key)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></Field>
-        <details>
-          <summary>Letra de referencia (opcional)</summary>
-          <Field label="Pega la letra o las barras que escribiste">
-            <textarea rows={5} maxLength={12000} value={reference} onChange={event => {
-              setReference(event.target.value);
-              setMatches(undefined); setReview("");
-            }} />
-          </Field>
-          <button disabled={job.busy || !reference.trim() || !lines.length} onClick={() => {
-            setMatches(compareReference(lines.map(line => line.words.map(word => word.text).join("").trim()), reference));
-            setReview("");
-            setMode("notes");
-          }}>Comparar letra</button>
+        <details className="takenote-project-settings" open={!immersive || undefined}>
+          <summary>{immersive ? "Archivo y transcripción" : "Transcribir un audio"}</summary>
+          <div className="stack">
+            {localMedia && <div className="segmented" aria-label="Formato del proyecto">
+              <button type="button" disabled={job.busy} aria-pressed={inputMode === "full-mix"}
+                onClick={() => setInputMode("full-mix")}>Full Mix</button>
+              <button type="button" disabled={job.busy} aria-pressed={inputMode === "multitrack"}
+                onClick={() => setInputMode("multitrack")}>Multitrack</button>
+            </div>}
+            <FilePicker label="Seleccionar audio" kind="audio" limit={localMedia ? 4095 : limits.audio} file={audio} disabled={job.busy} onFile={changeAudio} />
+            {source && !audio && <p>Vuelve a seleccionar {source.name} para escuchar el borrador.</p>}
+            <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value as TranscriptionLanguage)}>
+              {Object.entries(lyricLanguages).filter(([key]) => ["auto", "es", "en"].includes(key)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></Field>
+            <details>
+              <summary>Letra de referencia (opcional)</summary>
+              <Field label="Pega la letra o las barras que escribiste">
+                <textarea rows={5} maxLength={12000} value={reference} onChange={event => {
+                  setReference(event.target.value);
+                  setMatches(undefined); setReview("");
+                }} />
+              </Field>
+              <button disabled={job.busy || !reference.trim() || !lines.length} onClick={() => {
+                setMatches(compareReference(lines.map(line => line.words.map(word => word.text).join("").trim()), reference));
+                setReview("");
+                setMode("notes");
+              }}>Comparar letra</button>
+            </details>
+            {localMedia && inputMode === "multitrack" && <details>
+              <summary>Multitrack · cargar voces y acompañamiento</summary>
+              <p>Selecciona la voz principal arriba. Exporta cada stem desde el segundo cero del proyecto y conserva los silencios. Se recomiendan voces secas.</p>
+              {multitrackSlots.filter(slot => slot !== "lead-1").map(slot => <div key={slot}>
+                <FilePicker label={trackLabels[slot]} kind="audio" limit={4095} file={extraTracks[slot]?.file} disabled={job.busy}
+                  onFile={(file, seconds) => setExtraTracks(previous => ({ ...previous, [slot]: { file, duration: seconds ?? 0 } }))} />
+                {extraTracks[slot] && <button type="button" disabled={job.busy}
+                  onClick={() => setExtraTracks(previous => ({ ...previous, [slot]: undefined }))}>Quitar {trackLabels[slot]}</button>}
+              </div>)}
+            </details>}
+            {localMedia ? <>
+              <p>{inputMode === "full-mix"
+                ? "Demucs aislará la voz antes de transcribir. El reproductor conserva la mezcla original."
+                : "Selecciona al menos la voz principal. El instrumental se usa para escuchar el proyecto."}</p>
+              <button className="primary" disabled={job.busy || !audio}
+                onClick={() => job.run(inputMode === "full-mix" ? "Separando la voz y preparando la transcripción…" : "Transcribiendo con Faster-Whisper…", transcribe)}>Transcribir en local</button>
+            </> : <p>Abre SIGNATURE en tu equipo para transcribir. Puedes editar una letra aquí.</p>}
+            <Status {...job} />
+          </div>
         </details>
-        {localMedia && inputMode === "multitrack" && <details>
-          <summary>Multitrack · cargar voces y acompañamiento</summary>
-          <p>Selecciona la voz principal arriba. Exporta cada stem desde el segundo cero del proyecto y conserva los silencios. Se recomiendan voces secas.</p>
-          {multitrackSlots.filter(slot => slot !== "lead-1").map(slot => <div key={slot}>
-            <FilePicker label={trackLabels[slot]} kind="audio" limit={4095} file={extraTracks[slot]?.file} disabled={job.busy}
-              onFile={(file, seconds) => setExtraTracks(previous => ({ ...previous, [slot]: { file, duration: seconds ?? 0 } }))} />
-            {extraTracks[slot] && <button type="button" disabled={job.busy}
-              onClick={() => setExtraTracks(previous => ({ ...previous, [slot]: undefined }))}>Quitar {trackLabels[slot]}</button>}
-          </div>)}
-        </details>}
-        {localMedia ? <>
-          <p>{inputMode === "full-mix"
-            ? "Demucs aislará la voz antes de transcribir. El reproductor conserva la mezcla original."
-            : "Selecciona al menos la voz principal. El instrumental se usa para escuchar el proyecto."}</p>
-          <button className="primary" disabled={job.busy || !audio}
-            onClick={() => job.run(inputMode === "full-mix" ? "Separando la voz y preparando la transcripción…" : "Transcribiendo con Faster-Whisper…", transcribe)}>Transcribir en local</button>
-        </> : <p>Abre SIGNATURE en tu equipo para transcribir. Puedes editar una letra aquí.</p>}
-        <Status {...job} />
-      </Panel>
     </div>
     <section className="panel lyric-room" aria-label="Letra sincronizada">
       <header className="lyric-toolbar">
@@ -504,7 +534,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               const end = cue?.end ?? start;
               const amount = current && time >= start ? (end > start ? Math.min(1, (time - start) / (end - start)) : 1) : 0;
               const confidence = wordConfidence(exportProject.lines[index]?.track, start, word.text);
-              const highlight = confidence && showConfidence && confidence !== "high";
+              const highlight = showConfidence && (confidence === "low" || confidence === "very-low");
               return <span key={position} className="takenote-live-word" data-confidence={highlight ? confidence : undefined}
                 style={{ "--word-progress": (amount * 100) + "%" } as CSSProperties}
                 onClick={event => {
