@@ -594,3 +594,5 @@ video{border-radius:8px;max-height:550px}
 .takenote-word-block[aria-pressed="true"] { z-index: 1; background: #bdeaff; color: #142d40; }
 .takenote-word-block { touch-action: pan-y; cursor: grab; }
 .takenote-word-block:active { cursor: grabbing; }
+.takenote-word-block[data-confidence] { background: var(--confidence); color: #fff; }
+.takenote-word-block[data-confidence][aria-pressed="true"] { outline: 2px solid #bdeaff; outline-offset: -2px; }

@@ -124,6 +124,11 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const acousticWords = useMemo(() => new Map(transcription?.lines.flatMap(line => line.words.map(word =>
     [word.trackId + ":" + formatMark(word.start), word] as const))), [transcription]);
 
+  function wordConfidence(track: string | undefined, start: number, text: string) {
+    const source = acousticWords.get(track + ":" + formatMark(start + 0.000001));
+    return confidenceBand(source?.text === text.trim() ? source.confidence : undefined);
+  }
+
   useEffect(() => {
     const line = activeRef.current;
     const viewport = stage.current;
@@ -350,7 +355,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
-      {mode === "edit" && transcription && <fieldset className="takenote-confidence-filters">
+      {(mode === "edit" || mode === "timeline") && transcription && <fieldset className="takenote-confidence-filters">
         <legend>Confianza por palabra</legend>
         {confidenceBands.map(band => <label key={band.id} className="check" data-confidence={band.id}>
           <input type="checkbox" checked={confidenceFilters.includes(band.id)} onChange={event => {
@@ -360,7 +365,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         </label>)}
       </fieldset>}
       {mode === "timeline" && <TakenoteTimeline cues={exportProject.lines} tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
-        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={(lrc, moved) => editValues({ ...values, lrc,
+        highlight={(track, start, text) => {
+          const band = wordConfidence(track, start, text);
+          return band && confidenceFilters.includes(band) ? band : undefined;
+        }} loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={(lrc, moved) => editValues({ ...values, lrc,
           wordEnds: JSON.stringify({ ...wordEnds, ...Object.fromEntries(moved.map(item =>
             [wordEndKey(item.line, item.word, item.start, item.text), item.end])) }),
         }, false)}
@@ -384,8 +392,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               const cue = exportProject.lines[index]?.words?.find(item => item.start === start && item.text === word.text.trim());
               const end = cue?.end ?? start;
               const amount = current && time >= start ? (end > start ? Math.min(1, (time - start) / (end - start)) : 1) : 0;
-              const source = acousticWords.get(exportProject.lines[index]?.track + ":" + formatMark(start + 0.000001));
-              const confidence = confidenceBand(source?.text === word.text.trim() ? source.confidence : undefined);
+              const confidence = wordConfidence(exportProject.lines[index]?.track, start, word.text);
               const highlight = confidence && (mode === "edit" ? confidenceFilters.includes(confidence) :
                 mode === "lyrics" && showConfidence && confidence !== "high");
               return <span key={position} className="takenote-live-word" data-confidence={highlight ? confidence : undefined}

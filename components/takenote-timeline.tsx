@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMark, hasLineTime, parseLyrics } from "../lib/lyrics";
+import type { ConfidenceBand } from "../lib/takenote/confidence";
 import type { ExportLine } from "../lib/takenote/exports";
 import { trackLabels } from "../lib/takenote/tracks";
 import { waveformPeaks } from "../lib/takenote/waveform";
@@ -17,9 +18,10 @@ function preciseMark(seconds: number) {
     String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(ms % 1000).padStart(3, "0");
 }
 
-export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, seek, onEdit, onWordEnd, loop, setLoop, disabled }: {
+export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, seek, onEdit, onWordEnd, highlight, loop, setLoop, disabled }: {
   cues: ExportLine[]; tracks: TimelineTrack[]; fullMix: boolean; duration: number; time: number; lrc: string; seek: (time: number) => void;
   onEdit: (lrc: string, moved: { line: number; word: number; start: number; text: string; end: number }[]) => void;
+  highlight: (track: string, start: number, text: string) => ConfidenceBand | undefined;
   onWordEnd: (line: number, word: number, start: number, text: string, end: number) => void; loop?: TimeRange; setLoop: (range?: TimeRange) => void; disabled: boolean;
 }) {
   const [waves, setWaves] = useState(new Map<File, Wave>());
@@ -192,6 +194,7 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
               transform: dragOffset?.row === block.row && dragOffset.word === block.wordIndex
                 ? `translateX(${dragOffset.offset}px)` : undefined,
             }}
+            data-confidence={block.wordIndex === undefined ? undefined : highlight(block.track, block.start, block.text)}
             title={`${block.text} · ${preciseMark(block.start)}`}
             aria-label={`${label}: ${block.text}, ${preciseMark(block.start)}`}
             aria-pressed={selected === block.row && selectedWord === block.wordIndex}
