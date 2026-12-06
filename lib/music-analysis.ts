@@ -127,7 +127,7 @@ function sampleRegions(samples: Float32Array): Float32Array[] {
 export const tempoWeights = { attacks: 0.58, drums: 0.17, bars: 0.10, segments: 0.15 } as const;
 
 type TempoEvidence = {
-  bpm: number; attacks: number; drums: number; bars: number; segments: number; score: number;
+  bpm: number; attacks: number; drums: number; bars: number; segments: number; score: number; offset?: number;
 };
 
 type Pulse = { values: Float64Array; kick: Float64Array; snare: Float64Array; attacks: number };
@@ -191,7 +191,7 @@ function onsetEnvelope(region: Float32Array, spectrum: Spectrum, hop: number): P
 }
 
 // Phase concentration measures whether attacks align to a repeated grid regardless of its starting offset.
-function gridSupport(values: Float64Array, period: number) {
+function gridProjection(values: Float64Array, period: number) {
   const step = 2 * Math.PI / period;
   const cos = Math.cos(step), sin = Math.sin(step);
   let phaseX = 1, phaseY = 0, x = 0, y = 0, total = 0;
@@ -203,14 +203,18 @@ function gridSupport(values: Float64Array, period: number) {
     phaseY = phaseY * cos + phaseX * sin;
     phaseX = nextX;
   }
-  return total > 0 ? Math.hypot(x, y) / total : 0;
+  return {
+    support: total > 0 ? Math.hypot(x, y) / total : 0,
+    phase: ((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * period,
+  };
 }
 
 function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
   const hop = 128;
   const rate = analysisSampleRate / hop;
   const spectrum = new Spectrum(1024);
-  const pulses = regions.map(region => onsetEnvelope(region, spectrum, hop)).filter(pulse => pulse.attacks >= 5);
+  const envelopes = regions.map(region => onsetEnvelope(region, spectrum, hop));
+  const pulses = envelopes.filter(pulse => pulse.attacks >= 5);
   if (!pulses.length) return null;
 
   // Keep each segment separate to avoid creating false beats across discontinuities.
@@ -309,12 +313,12 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
     const period = rate * 60 / bpm;
     let drums = 0, bars = 0;
     for (const pulse of pulses) {
-      const kick = gridSupport(pulse.kick, period);
-      const snare = gridSupport(pulse.snare, period);
+      const kick = gridProjection(pulse.kick, period).support;
+      const snare = gridProjection(pulse.snare, period).support;
       drums += 0.6 * kick + 0.4 * snare;
       // A four-beat accent must beat its eight-beat alias. A straight click track adds no bar evidence.
-      const bar = gridSupport(pulse.values, 4 * period);
-      const longer = gridSupport(pulse.values, 8 * period);
+      const bar = gridProjection(pulse.values, 4 * period).support;
+      const longer = gridProjection(pulse.values, 8 * period).support;
       if (pulse.values.length >= 12 * period) bars += Math.max(0, bar - longer);
     }
     drums /= pulses.length;
@@ -322,7 +326,16 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
     const attacks = Math.min(1, correlations[lag]);
     const segments = localCorrelations.filter(segment =>
       Math.max(segment[lag - 1], segment[lag], segment[lag + 1]) >= 0.2).length / pulses.length;
-    return { bpm, attacks, drums, bars, segments,
+    const initial = envelopes[0];
+    const beatPhase = gridProjection(initial.values, period);
+    const barPhase = gridProjection(initial.values, period * 4);
+    const useBar = bars > 0.035 && barPhase.support > 0.06;
+    const grid = useBar ? barPhase : beatPhase;
+    const gridPeriod = period * (useBar ? 4 : 1);
+    // FFT frames are indexed by their start. Shift the phase to the frame center.
+    const offset = initial.attacks >= 5 && grid.support >= 0.06
+      ? ((grid.phase + spectrum.power.length / hop) % gridPeriod) / rate : undefined;
+    return { bpm, attacks, drums, bars, segments, offset,
       score: tempoWeights.attacks * attacks + tempoWeights.drums * drums + tempoWeights.bars * bars + tempoWeights.segments * segments };
   }
   const primary = evidence(bestLag);

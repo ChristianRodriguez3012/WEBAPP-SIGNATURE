@@ -9,6 +9,7 @@ import {
   browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag, tempoWeights,
   type MusicAnalysis, type MusicalKey,
 } from "../lib/music-analysis";
+import { KeyscanMetronome } from "./keyscan-metronome";
 import { Field, FilePicker, Panel, Status, useJob } from "./common";
 
 export type MusicTransfer = { file: File; bpm: string; key: string; source?: string };
@@ -40,7 +41,7 @@ export function Keyscan({ limits, localMedia, send }: {
     : selectedBpm != null && !audioTempos.includes(selectedBpm) ? "Ajuste manual del tempo"
     : estimatedBpm === null && filenameBpm ? "Del nombre del archivo" : "";
   const keySource = correction?.key ? correction.source : !estimatedKey && filenameKey ? "Del nombre del archivo" : "";
-  const hasDetails = Boolean(result || filenameLabel);
+  const hasDetails = Boolean(result || filenameLabel || correction);
   const differsFromName = result && (
     (filenameBpm && detectedTempo && Math.abs(filenameBpm - detectedTempo.bpm) > 1) ||
     (filenameKey && result.key && keyTag(filenameKey) !== keyTag(result.key))
@@ -127,6 +128,9 @@ export function Keyscan({ limits, localMedia, send }: {
         </div>
         {!localMedia && <small>Para audios más largos o pesados, usa SIGNATURE en tu PC.</small>}
         <Status {...job} />
+        {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
+          file={track.file} bpm={tempo} suggestedStart={detectedTempo?.evidence?.find(option => option.bpm === tempo)?.offset}
+          confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
       </Panel>
     </div>
 
