@@ -89,17 +89,29 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       group.push(line.words);
       original.set(key, group);
     }
+    const sources = lines.map((line, index) => {
+      const candidates = line.time === null ? undefined : original.get(formatMark(line.time + 0.000001));
+      const assigned = lyricTracks[lyricRows[index]?.row];
+      const source = assigned ? candidates?.find(words => words[0]?.trackId === assigned) :
+        candidates?.length === 1 ? candidates[0] : candidates?.find(words =>
+          words.map(word => word.text).join(" ") === line.words.map(word => word.text).join("").trim());
+      const detected = source?.[0]?.trackId;
+      const track = assigned ?? (isVocalTrack(detected) ? detected : "lead-1");
+      return { source, track };
+    });
+    const nextStart = new Map<VocalTrack, number>();
+    const fallbackEnds = lines.map(() => duration || undefined);
+    for (let index = lines.length - 1; index >= 0; index--) {
+      const { track } = sources[index];
+      fallbackEnds[index] = nextStart.get(track) ?? fallbackEnds[index];
+      const start = lines[index].time;
+      if (start !== null) nextStart.set(track, start);
+    }
     return {
       name, language: values.language, title: facts?.title, artist: facts?.artist,
       lines: lines.map((line, index) => {
-        const candidates = line.time === null ? undefined : original.get(formatMark(line.time + 0.000001));
-        const assigned = lyricTracks[lyricRows[index]?.row];
-        const source = assigned ? candidates?.find(words => words[0]?.trackId === assigned) :
-          candidates?.length === 1 ? candidates[0] : candidates?.find(words =>
-            words.map(word => word.text).join(" ") === line.words.map(word => word.text).join("").trim());
-        const detected = source?.[0]?.trackId;
-        const track = assigned ?? (isVocalTrack(detected) ? detected : "lead-1");
-        const inferredEnd = lines[index + 1]?.time ?? (duration || undefined);
+        const { source, track } = sources[index];
+        const inferredEnd = fallbackEnds[index];
         const end = source?.at(-1)?.end ?? (Number.isFinite(inferredEnd) ? inferredEnd : undefined);
         const words = line.words.flatMap((word, position) => {
           if (word.time === null) return [];
@@ -128,8 +140,14 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     });
   }
 
-  const active = exportProject.lines.reduce((found, line, index) =>
-    line.start !== undefined && time >= line.start && (line.end === undefined || time < line.end) ? index : found, -1);
+  const activeByTrack = new Map<VocalTrack, number>();
+  exportProject.lines.forEach((line, index) => {
+    if (line.start !== undefined && time >= line.start && (line.end === undefined || time < line.end)) {
+      activeByTrack.set(line.track, index);
+    }
+  });
+  const scrollTarget = activeByTrack.get("lead-1") ?? activeByTrack.get("lead-2") ??
+    activeByTrack.get("adlib-1") ?? activeByTrack.get("adlib-2");
   const acousticWords = useMemo(() => new Map(transcription?.lines.flatMap(line => line.words.map(word =>
     [word.trackId + ":" + formatMark(word.start), word] as const))), [transcription]);
 
@@ -145,7 +163,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     const top = line.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     viewport.scrollTo({ top: Math.max(0, top - viewport.clientHeight * 0.34), behavior: reduced ? "instant" : "smooth" });
-  }, [active, mode]);
+  }, [scrollTarget, mode]);
 
   useEffect(() => {
     if (!playing) return;
@@ -455,7 +473,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         }} />}
       {(mode === "lyrics" || mode === "edit") && <div className="lyric-stage" ref={stage}>
         {lines.length ? lines.map((line, index) => {
-          const current = index === active;
+          const current = activeByTrack.get(exportProject.lines[index].track) === index;
           const lineTrack = exportProject.lines[index]?.track;
           if (mode === "edit" && visibleTrack !== "all" && lineTrack !== visibleTrack) return null;
           if (mode === "edit") return <div className="takenote-editor-line" key={index}>
@@ -475,7 +493,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               </button>;
             })}</div>
           </div>;
-          return <button key={index} ref={current ? activeRef : undefined}
+          return <button key={index} ref={index === scrollTarget ? activeRef : undefined}
             className={"lyric-line" + (exportProject.lines[index]?.track.startsWith("adlib") ? " takenote-adlib" : "") + (current ? " current" : "") + (line.time === null ? " untimed" : "")}
             aria-current={current ? "true" : undefined}
             onClick={() => { if (player.current && line.time !== null) { playback?.pauseMonitor(); player.current.currentTime = line.time; setTime(line.time); } }}>
