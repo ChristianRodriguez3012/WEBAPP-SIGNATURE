@@ -387,3 +387,15 @@ video{border-radius:8px;max-height:550px}
 }
 .keyscan-reference p { margin: 0 0 8px; }
 .keyscan-reference strong { color: var(--text); }
+
+.keyscan-methods dl { margin: 0; }
+.keyscan-methods dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.keyscan-methods dt { color: var(--muted); }
+.keyscan-methods dd { margin: 0; font-weight: 600; }

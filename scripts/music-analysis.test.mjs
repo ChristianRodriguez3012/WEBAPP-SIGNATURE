@@ -126,3 +126,13 @@ test("downgrades a tempo that only repeats clearly in one section", () => {
   const candidates = [result.tempo.bpm, result.tempo.alternateBpm];
   assert.ok([96, 136].every(expected => candidates.some(candidate => Math.abs(candidate - expected) < 1)), JSON.stringify(result.tempo));
 });
+
+test("exposes each tonal method separately from the combined verdict", () => {
+  const result = analyzeMusic(loop(108, [[54, 66, 70, 73], [47, 59, 63, 66], [49, 61, 65, 68], [54, 66, 70, 73]]));
+  assert.equal(keyTag(result.key), "F# major");
+  assert.equal(result.keyMethods.length, 3);
+  assert.ok(result.keyMethods.every(method => method.candidates.length));
+  assert.ok(result.keyMethods.filter(method => keyTag(method.candidates[0]) === "F# major").length >= 2);
+  assert.equal(result.keyBass, 6);
+  assert.equal(analyzeMusic(new Float32Array(rate * 8)).keyMethods, undefined);
+});

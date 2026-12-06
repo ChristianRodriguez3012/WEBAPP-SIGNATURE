@@ -41,6 +41,27 @@ export function Keyscan({ limits, localMedia, send }: {
     (filenameBpm && detectedTempo && Math.abs(filenameBpm - detectedTempo.bpm) > 1) ||
     (filenameKey && result.key && keyTag(filenameKey) !== keyTag(result.key))
   );
+  const methods = result?.keyMethods;
+  const votes = new Map<string, number>();
+  for (const method of methods ?? []) {
+    if (method.candidates.length && !method.tied) {
+      const label = keyLabel(method.candidates[0]);
+      votes.set(label, (votes.get(label) ?? 0) + 1);
+    }
+  }
+  const voteRanking = [...votes].sort((left, right) => right[1] - left[1]);
+  const mostRepeated = voteRanking[0] && voteRanking[0][1] > (voteRanking[1]?.[1] ?? 0)
+    ? voteRanking[0] : undefined;
+  const voteSummary = mostRepeated
+    ? mostRepeated[0] + " · " + mostRepeated[1] + " de " + methods?.length + " métodos"
+    : voteRanking.length ? "Empate entre los candidatos más repetidos" : "Sin candidato claro";
+  const verdict = result?.key
+    ? keyLabel(result.key) + " (" + camelotLabel(result.key) + ") · estimación " + result.key.stability
+    : "Sin tonalidad clara";
+  const methodSummary = (method: NonNullable<MusicAnalysis["keyMethods"]>[number]) =>
+    method.candidates.length
+      ? method.candidates.map(keyLabel).join(" / ") + (method.tied ? " · empate" : "")
+      : "Sin candidato claro";
   const bpm = Number(bpmInput.trim().replace(",", "."));
   const validBpm = Number.isFinite(bpm) && bpm >= 20 && bpm <= 400;
   const manualKey = parseKeyTag(keyInput);
@@ -162,6 +183,26 @@ export function Keyscan({ limits, localMedia, send }: {
         </div>
         {copyFeedback && <p role="status">{copyFeedback}</p>}
         {track && result && track.duration > result.secondsAnalyzed + 1 && <p>Muestra analizada: {result.secondsAnalyzed} s repartidos en el archivo.</p>}
+        {methods && <details className="disclosure keyscan-methods">
+          <summary>Ver análisis por método</summary>
+          <dl>
+            {methods.map(method => <div key={method.name}>
+              <dt>{method.name}</dt><dd>{methodSummary(method)}</dd>
+            </div>)}
+            {result?.keyBass != null && <div><dt>Nota grave más repetida</dt><dd>{notes[result.keyBass]}</dd></div>}
+          </dl>
+          <p><strong>Más repetida:</strong> {voteSummary}</p>
+          <p><strong>Veredicto combinado:</strong> {verdict}</p>
+          {result?.alternateKey && <p><strong>Alternativa:</strong> {keyLabel(result.alternateKey)}</p>}
+          <small>El veredicto combina los perfiles, el bajo y la coincidencia entre fragmentos. Los dos perfiles usan las mismas notas del audio.</small>
+          <div className="actions"><button type="button" onClick={() => copy([
+            ...methods.map(method => method.name + ": " + methodSummary(method)),
+            ...(result?.keyBass != null ? ["Nota grave más repetida: " + notes[result.keyBass]] : []),
+            "Más repetida: " + voteSummary,
+            "Veredicto combinado: " + verdict,
+            ...(result?.alternateKey ? ["Alternativa: " + keyLabel(result.alternateKey)] : []),
+          ].join("\n"))}>Copiar informe tonal</button></div>
+        </details>}
       {result?.chroma.length ? <details className="disclosure"><summary>Ver perfil de notas</summary>
         <div className="keyscan-chroma" role="img" aria-label="Presencia relativa de cada nota">
           {result.chroma.map((value, index) => (

@@ -12,6 +12,11 @@ const profiles = {
   minor: [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17],
 };
 
+const temperley = {
+  major: [5, 2, 3.5, 2, 4.5, 4, 2, 4.5, 2, 3.5, 1.5, 4],
+  minor: [5, 2, 3.5, 4.5, 2, 4, 2, 4.5, 3.5, 2, 1.5, 4],
+};
+
 export type MusicalKey = { root: number; mode: keyof typeof profiles };
 type Stability = "clara" | "orientativa";
 export type MusicAnalysis = {
@@ -19,6 +24,8 @@ export type MusicAnalysis = {
   key: (MusicalKey & { stability: Stability }) | null;
   alternateKey: MusicalKey | null;
   keyVaries?: boolean;
+  keyMethods?: { name: string; candidates: MusicalKey[]; tied?: boolean }[];
+  keyBass?: number;
   chroma: number[];
   secondsAnalyzed: number;
 };
@@ -286,14 +293,14 @@ function correlation(vector: number[], profile: number[], root: number) {
   return xx ? xy / Math.sqrt(xx * yy) : 0;
 }
 
-function scoreKeys(chroma: number[], bass: number[]) {
-  const bassPeak = Math.max(...bass) || 1;
+function scoreKeys(chroma: number[], bass?: number[], templates = profiles) {
+  const bassPeak = bass ? Math.max(...bass) || 1 : 1;
   return (["major", "minor"] as const).flatMap(mode => notes.map((_, root) => ({
-    root, mode, score: correlation(chroma, profiles[mode], root) + 0.24 * bass[root] / bassPeak,
+    root, mode, score: correlation(chroma, templates[mode], root) + 0.24 * (bass?.[root] ?? 0) / bassPeak,
   }))).sort((a, b) => b.score - a.score);
 }
 
-function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "alternateKey" | "chroma" | "keyVaries"> {
+function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "alternateKey" | "chroma" | "keyVaries" | "keyMethods" | "keyBass"> {
   const size = 4096;
   const spectrum = new Spectrum(size);
   const chroma = Array<number>(12).fill(0);
@@ -369,17 +376,47 @@ function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "altern
   const maximum = Math.max(...chroma);
   if (tonalFrames < Math.max(8, totalFrames * 0.18) || !maximum) return { key: null, alternateKey: null, chroma: [] };
   const normalized = chroma.map(value => Math.round(value / maximum * 100) / 100);
-  const [best, second] = scoreKeys(chroma, bass);
-  if (best.score < 0.53 || chroma.filter(value => value >= maximum * 0.12).length < 3) {
+  const baseline = scoreKeys(chroma, bass);
+  if (baseline[0].score < 0.53 || chroma.filter(value => value >= maximum * 0.12).length < 3) {
     return { key: null, alternateKey: null, chroma: normalized };
   }
+  const profileRanking = scoreKeys(chroma);
+  const temperleyRanking = scoreKeys(chroma, undefined, temperley);
+  const fragmentCounts = new Map<string, number>();
+  for (const key of regionalKeys) {
+    const tag = keyTag(key);
+    fragmentCounts.set(tag, (fragmentCounts.get(tag) ?? 0) + 1);
+  }
+  const fragmentRanking = [...new Map(regionalKeys.map(key => [keyTag(key), key])).values()]
+    .sort((left, right) => fragmentCounts.get(keyTag(right))! - fragmentCounts.get(keyTag(left))!);
+  const regionalLeader = fragmentRanking[0];
+  const regionalRunnerUp = fragmentRanking[1];
+  const tiedFragments = regionalLeader && regionalRunnerUp &&
+    fragmentCounts.get(keyTag(regionalLeader)) === fragmentCounts.get(keyTag(regionalRunnerUp));
+  const keyMethods = [
+    { name: "Perfil Krumhansl–Kessler", candidates: profileRanking.slice(0, 2).map(({ root, mode }) => ({ root, mode })) },
+    { name: "Perfil Temperley", candidates: temperleyRanking.slice(0, 2).map(({ root, mode }) => ({ root, mode })) },
+    { name: "Comparación por fragmentos", candidates: fragmentRanking, tied: Boolean(tiedFragments) },
+  ];
+  const temperleyScores = new Map(temperleyRanking.map(candidate => [keyTag(candidate), candidate.score]));
+  // Two correlated profiles share the global evidence. Bass stays a tónica cue,
+  // and consistent fragments add a capped bonus without overriding weak harmony.
+  const [best, second] = baseline.map(candidate => {
+    const tag = keyTag(candidate);
+    const agreement = (fragmentCounts.get(tag) ?? 0) / (regionalKeys.length || 1);
+    return { ...candidate, score: 0.85 * candidate.score + 0.15 * (temperleyScores.get(tag) ?? 0) + 0.07 * agreement };
+  }).sort((left, right) => right.score - left.score);
+  const bassPeak = Math.max(...bass);
+  const keyBass = bassPeak > 0 ? bass.indexOf(bassPeak) : undefined;
   const gap = best.score - second.score;
-  const keyVaries = new Set(regionalKeys.map(keyTag)).size > 1;
+  const keyVaries = fragmentCounts.size > 1;
   const regionalAlternative = keyVaries ? regionalKeys.find(key => keyTag(key) !== keyTag(best)) : undefined;
   return {
     key: { root: best.root, mode: best.mode, stability: gap >= 0.11 && !keyVaries ? "clara" : "orientativa" },
     alternateKey: regionalAlternative ?? (gap < 0.16 ? { root: second.root, mode: second.mode } : null),
     keyVaries,
+    keyMethods,
+    keyBass,
     chroma: normalized,
   };
 }
