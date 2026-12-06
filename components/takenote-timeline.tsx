@@ -29,6 +29,9 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
   const [selected, setSelected] = useState<number>();
   const [selectedWord, setSelectedWord] = useState<number>();
   const [error, setError] = useState("");
+  const [dragOffset, setDragOffset] = useState<{ row: number; word?: number; offset: number }>();
+  const drag = useRef<{ x: number; width: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const lines = useMemo(() => lrc.split(/\r?\n/).flatMap((raw, row) => {
     if (!hasLineTime(raw)) return [];
     const [line] = parseLyrics(raw.trimStart());
@@ -68,7 +71,8 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
     return () => { current = false; };
   }, [tracks]);
 
-  function nudge(delta: number, wordIndex?: number) {
+  function nudge(delta: number, wordIndex?: number, row = selected) {
+    const line = lines.find(item => item.row === row);
     if (!line) return;
     const word = wordIndex === undefined ? undefined : line.words[wordIndex];
     if (wordIndex !== undefined && (!word || word.time === null)) return;
@@ -168,11 +172,49 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
           const left = Math.max(0, percent(block.start));
           const width = Math.min(100, percent(Math.max(block.start + 0.01, block.end))) - left;
           return <button type="button" className="takenote-word-block" key={`${block.row}:${block.wordIndex}`}
-            style={{ left: left + "%", width: width + "%" }}
+            style={{
+              left: left + "%", width: width + "%",
+              transform: dragOffset?.row === block.row && dragOffset.word === block.wordIndex
+                ? `translateX(${dragOffset.offset}px)` : undefined,
+            }}
             title={`${block.text} · ${preciseMark(block.start)}`}
             aria-label={`${label}: ${block.text}, ${preciseMark(block.start)}`}
             aria-pressed={selected === block.row && selectedWord === block.wordIndex}
-            onClick={() => choose(block.row, block.start, block.wordIndex)}>{block.text}</button>;
+            onPointerDown={event => {
+              if (disabled || event.button !== 0) return;
+              const width = event.currentTarget.parentElement?.getBoundingClientRect().width;
+              if (!width) return;
+              suppressClick.current = false;
+              drag.current = { x: event.clientX, width, moved: false };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={event => {
+              if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              const offset = event.clientX - drag.current.x;
+              if (!drag.current.moved && Math.abs(offset) < 4) return;
+              drag.current.moved = true;
+              setDragOffset({ row: block.row, word: block.wordIndex, offset });
+            }}
+            onPointerUp={event => {
+              const state = drag.current;
+              if (!state || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              drag.current = null;
+              setDragOffset(undefined);
+              if (!state.moved) return;
+              suppressClick.current = true;
+              const delta = Math.round((event.clientX - state.x) / state.width * span * 1000) / 1000;
+              setSelected(block.row);
+              setSelectedWord(block.wordIndex);
+              if (delta) nudge(delta, block.wordIndex, block.row);
+            }}
+            onLostPointerCapture={() => {
+              drag.current = null;
+              setDragOffset(undefined);
+            }}
+            onClick={() => {
+              if (suppressClick.current) { suppressClick.current = false; return; }
+              choose(block.row, block.start, block.wordIndex);
+            }}>{block.text}</button>;
         })}
         </div>
       </div>;
