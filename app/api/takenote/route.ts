@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isLocalRequest, readMultipart, removeTemp } from "../../../lib/local-files";
 import { probe } from "../../../lib/media-server";
+import { separateFullMix } from "../../../lib/takenote/demucs";
 import { fasterWhisper } from "../../../lib/takenote/faster-whisper";
 import { maxTakeNoteAudioBytes, multitrackSlots, trackLabels, vocalTracks } from "../../../lib/takenote/tracks";
 
@@ -22,6 +23,10 @@ export async function POST(request: Request) {
     const { files, fields } = await readMultipart(request, directory, sizes, multitrackSlots.length,
       maxTakeNoteAudioBytes * multitrackSlots.length);
 
+    const fullMix = fields.get("mode") === "full-mix";
+    if (fullMix && (files.length !== 1 || files[0]?.field !== "audio")) {
+      throw new Error("Carga un único archivo para Full Mix.");
+    }
     const sources = new Map(files.map(file => [file.field === "audio" ? "lead-1" : file.field, file]));
     if (sources.size !== files.length) throw new Error("Selecciona un solo archivo por pista.");
     if (!sources.has("lead-1")) throw new Error("Selecciona al menos la voz principal 1.");
@@ -43,6 +48,10 @@ export async function POST(request: Request) {
       const source = sources.get(trackId);
       return source ? [{ trackId, audio: source.path }] : [];
     });
+    if (fullMix) {
+      const format = /\.mp3$/i.test(files[0].name) ? "mp3" : "wav";
+      tracks[0].audio = await separateFullMix(tracks[0].audio, format, directory, request.signal);
+    }
     return Response.json(await fasterWhisper.recognize({ tracks, language, signal: request.signal }));
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Falló la transcripción local." }, { status: 422 });

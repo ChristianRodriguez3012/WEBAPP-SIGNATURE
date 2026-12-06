@@ -22,6 +22,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [audio, setAudio] = useState<File>();
   const [extraTracks, setExtraTracks] = useState<Partial<Record<Exclude<typeof multitrackSlots[number], "lead-1">, { file: File; duration: number }>>>({});
   const [vocalDuration, setVocalDuration] = useState(0);
+  const [inputMode, setInputMode] = useState<"full-mix" | "multitrack">("multitrack");
   const [exportLayers, setExportLayers] = useState<"all" | "leads" | "separate">("all");
   const [metadata, setMetadata] = useState<{ file: File; title?: string; artist?: string; cover?: Blob }>();
   const [history, dispatch] = useReducer(lyricHistoryReducer, undefined, () => lyricHistory(emptyFields(transcriptionLabels)));
@@ -48,7 +49,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const job = useJob();
   const channels = [
     ...(audio ? [{ id: "lead-1", file: audio, duration: vocalDuration }] : []),
-    ...Object.entries(extraTracks).flatMap(([id, track]) => track ? [{ id, ...track }] : []),
+    ...Object.entries(inputMode === "multitrack" ? extraTracks : {}).flatMap(([id, track]) => track ? [{ id, ...track }] : []),
   ];
   const master = channels.reduce<typeof channels[number] | undefined>((longest, channel) =>
     !longest || channel.duration > longest.duration ? channel : longest, undefined);
@@ -205,7 +206,8 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     if (!audio) throw new Error("Selecciona un audio.");
     const form = new FormData();
     form.set("audio", audio);
-    for (const [track, file] of Object.entries(extraTracks)) {
+    form.set("mode", inputMode);
+    for (const [track, file] of Object.entries(inputMode === "multitrack" ? extraTracks : {})) {
       if (file) form.set(track, file.file);
     }
     form.set("language", language);
@@ -250,6 +252,12 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     style={coverUrl ? { "--takenote-cover": `url("${coverUrl}")` } as CSSProperties : undefined}>
     <div className="stack">
       <Panel title="Transcribir un audio">
+        {localMedia && <div className="segmented" aria-label="Formato del proyecto">
+          <button type="button" disabled={job.busy} aria-pressed={inputMode === "full-mix"}
+            onClick={() => setInputMode("full-mix")}>Full Mix</button>
+          <button type="button" disabled={job.busy} aria-pressed={inputMode === "multitrack"}
+            onClick={() => setInputMode("multitrack")}>Multitrack</button>
+        </div>}
         <FilePicker label="Seleccionar audio" kind="audio" limit={localMedia ? 4095 : limits.audio} file={audio} disabled={job.busy} onFile={changeAudio} />
         {source && !audio && <p>Vuelve a seleccionar {source.name} para escuchar el borrador.</p>}
         {audio && mode === "lyrics" && <div className="takenote-track">
@@ -293,7 +301,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
             setMode("notes");
           }}>Comparar letra</button>
         </details>
-        {localMedia && <details>
+        {localMedia && inputMode === "multitrack" && <details>
           <summary>Multitrack · cargar voces y acompañamiento</summary>
           <p>Selecciona la voz principal arriba. Exporta cada stem desde el segundo cero del proyecto y conserva los silencios. Se recomiendan voces secas.</p>
           {multitrackSlots.filter(slot => slot !== "lead-1").map(slot => <div key={slot}>
@@ -304,9 +312,11 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           </div>)}
         </details>}
         {localMedia ? <>
-          <p>Por ahora, selecciona una pista vocal aislada para transcribirla en tu equipo.</p>
+          <p>{inputMode === "full-mix"
+            ? "Demucs aislará la voz antes de transcribir. El reproductor conserva la mezcla original."
+            : "Selecciona al menos la voz principal. El instrumental se usa para escuchar el proyecto."}</p>
           <button className="primary" disabled={job.busy || !audio}
-            onClick={() => job.run("Transcribiendo con Faster-Whisper…", transcribe)}>Transcribir en local</button>
+            onClick={() => job.run(inputMode === "full-mix" ? "Separando la voz y preparando la transcripción…" : "Transcribiendo con Faster-Whisper…", transcribe)}>Transcribir en local</button>
         </> : <p>Abre SIGNATURE en tu equipo para transcribir. Puedes editar una letra aquí.</p>}
         <Status {...job} />
       </Panel>

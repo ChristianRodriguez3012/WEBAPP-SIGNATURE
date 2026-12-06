@@ -90,3 +90,20 @@ La descarga inicial del modelo multilingüe Small requiere conexión. Una vez in
 ejecuta en el equipo sin cuenta de Gemini. Cuando CTranslate2 no puede usar CUDA, el motor
 usa CPU con INT8. Usa `TAKENOTE_WHISPER_MODEL` para indicar la carpeta de un modelo compatible
 y `TAKENOTE_PYTHON` para indicar otro ejecutable Python con las dependencias instaladas.
+
+#### Full Mix con Demucs
+
+Full Mix aísla las voces antes de transcribir. Usa un entorno independiente de Whisper.
+Desde PowerShell en la carpeta del proyecto:
+
+```powershell
+py -3.12 -m venv .venv-demucs
+.\.venv-demucs\Scripts\python.exe -m pip install "demucs==4.0.1" "torch==2.5.1" "torchaudio==2.5.1"
+New-Item -Force -ItemType Directory models/demucs
+Invoke-WebRequest https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th -OutFile models/demucs/955717e8-8726e21a.th
+```
+
+TAKENOTE busca el checkpoint instalado y ejecuta la separación Express en CPU. El reproductor
+muestra la mezcla original. Puedes indicar otro entorno con `TAKENOTE_DEMUCS_PYTHON` y otra
+carpeta de pesos con `TAKENOTE_DEMUCS_MODELS`. La instalación y la separación real aún requieren
+validación en Windows. Los pesos se descargan desde su origen y no vienen en el repositorio.
