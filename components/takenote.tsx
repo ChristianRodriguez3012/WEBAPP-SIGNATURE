@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { basename, download, request, textFile } from "../lib/client-media";
 import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
 import { formatMark, lyricLanguages, parseLyrics } from "../lib/lyrics";
@@ -9,6 +9,7 @@ import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
+import { lyricHistory, lyricHistoryReducer } from "../lib/takenote/history";
 import { draftKey, readDraft, sameDraftAudio, type DraftAudio, type TakenoteDraft } from "../lib/takenote/draft";
 import type { LocalTranscription, TranscriptionLanguage } from "../lib/takenote/transcription";
 
@@ -16,7 +17,8 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const playback = usePlayback();
   const [audio, setAudio] = useState<File>();
   const [duration, setDuration] = useState(0);
-  const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
+  const [history, dispatch] = useReducer(lyricHistoryReducer, undefined, () => lyricHistory(emptyFields(transcriptionLabels)));
+  const { values, versions } = history;
   const [transcription, setTranscription] = useState<LocalTranscription>();
   const [language, setLanguage] = useState<TranscriptionLanguage>("auto");
   const [source, setSource] = useState<DraftAudio>();
@@ -99,7 +101,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       const draft = readDraft(localStorage.getItem(draftKey));
       if (draft) {
         setSource(draft.source);
-        setValues(draft.values);
+        dispatch({ type: "load", values: draft.values, versions: draft.versions });
         setTranscription(draft.transcription);
         setReference(draft.reference);
         setLanguage(draft.language);
@@ -114,7 +116,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     if (!draftReady) return;
     try {
       if (source || reference || Object.values(values).some(value => value.trim())) {
-        const draft: TakenoteDraft = { version: 1, source, values, transcription, reference, language };
+        const draft: TakenoteDraft = { version: 1, source, values, versions, transcription, reference, language };
         localStorage.setItem(draftKey, JSON.stringify(draft));
         setDraftStatus("Borrador guardado en este navegador");
       } else {
@@ -124,7 +126,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     } catch {
       setDraftStatus("No se pudo guardar el borrador. Exporta la letra para conservarla.");
     }
-  }, [draftReady, source, values, transcription, reference, language]);
+  }, [draftReady, source, values, versions, transcription, reference, language]);
 
   function changeAudio(file: File, seconds?: number) {
     const isNew = source && !sameDraftAudio(source, file);
@@ -135,7 +137,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     setDuration(seconds ?? 0);
     if (isNew) {
       setTranscription(undefined);
-      setValues(emptyFields(transcriptionLabels));
+      dispatch({ type: "load", values: emptyFields(transcriptionLabels) });
       setReference("");
       setMatches(undefined);
       setReview("");
@@ -153,15 +155,21 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     if (!result.lines.length) return "El motor local no encontró palabras en este audio.";
     setTranscription(result);
     setMatches(undefined); setReview("");
-    setValues({
+    dispatch({ type: "transcription", values: {
       language: result.language,
       lyrics: result.lines.map(line => line.words.map(word => word.text).join(" ")).join("\n"),
       lrc: result.lines.map(({ words }) => "[" + formatMark(words[0].start) + "]" +
         words.map(word => "<" + formatMark(word.start) + ">" + word.text).join(" ")).join("\n"),
       notes: "",
-    });
+    } });
     setMode("lyrics");
     return "Letra lista · " + (result.device === "cuda" ? "GPU" : "CPU");
+  }
+
+  function editValues(next: Fields) {
+    dispatch({ type: "edit", values: next, at: Date.now() });
+    setMatches(undefined);
+    setReview("");
   }
 
   return <div className="takenote-layout">
@@ -232,14 +240,29 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         </div>}
       </div>}
       {mode === "edit" && <div className="lyric-editor">
-        <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={next => { setValues(next); setMatches(undefined); setReview(""); }} readOnly={job.busy} />
-        <div className="actions"><button disabled={job.busy} onClick={() => setValues(previous => ({
-          ...previous, lrc: previous.lrc + (previous.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
-        }))}>Añadir marca a {formatMark(time)}</button></div>
+        <div className="actions" aria-label="Historial de la letra">
+          <button disabled={job.busy || !history.past.length} onClick={() => { dispatch({ type: "undo" }); setMatches(undefined); setReview(""); }}>Deshacer</button>
+          <button disabled={job.busy || !history.future.length} onClick={() => { dispatch({ type: "redo" }); setMatches(undefined); setReview(""); }}>Rehacer</button>
+          <button disabled={job.busy || !Object.values(values).some(value => value.trim())}
+            onClick={() => dispatch({ type: "save" })}>Guardar versión</button>
+          {versions.length > 0 && <select aria-label="Restaurar versión" disabled={job.busy} value=""
+            onChange={event => {
+              dispatch({ type: "restore", index: Number(event.target.value) });
+              setMatches(undefined);
+              setReview("");
+            }}>
+            <option value="" disabled>Restaurar versión</option>
+            {versions.map((version, index) => <option key={index} value={index}>{version.label}</option>)}
+          </select>}
+        </div>
+        <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={editValues} readOnly={job.busy} />
+        <div className="actions"><button disabled={job.busy} onClick={() => editValues({
+          ...values, lrc: values.lrc + (values.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
+        })}>Añadir marca a {formatMark(time)}</button></div>
         <p>Usa [mm:ss.xx] para una línea y &lt;mm:ss.xx&gt; delante de una palabra. Puedes abrir el reproductor para revisar los cambios.</p>
       </div>}
       {mode === "notes" && <div className="lyric-editor">
-        <CodeFields labels={{ language: "Idioma detectado", notes: "Observaciones" }} values={values} update={setValues} readOnly={job.busy} />
+        <CodeFields labels={{ language: "Idioma detectado", notes: "Observaciones" }} values={values} update={editValues} readOnly={job.busy} />
         {matches && <section aria-label="Comparación con la referencia">
           <h3>Comparación con la referencia</h3>
           <p>{matches.length} de {lines.length} líneas con coincidencia. La letra conserva tu edición.</p>

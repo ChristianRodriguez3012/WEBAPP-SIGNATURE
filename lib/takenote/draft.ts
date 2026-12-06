@@ -1,3 +1,4 @@
+import type { LyricVersion } from "./history";
 import type { Fields } from "../fields";
 import type { LocalTranscription, TranscriptionLanguage } from "./transcription";
 
@@ -9,6 +10,7 @@ export type TakenoteDraft = {
   version: 1;
   source?: DraftAudio;
   values: Fields;
+  versions?: LyricVersion[];
   transcription?: LocalTranscription;
   reference: string;
   language: TranscriptionLanguage;
