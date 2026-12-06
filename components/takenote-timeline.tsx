@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMark, hasLineTime, parseLyrics } from "../lib/lyrics";
+import type { ExportLine } from "../lib/takenote/exports";
 import { trackLabels } from "../lib/takenote/tracks";
 import { waveformPeaks } from "../lib/takenote/waveform";
 
@@ -16,8 +17,8 @@ function preciseMark(seconds: number) {
     String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(ms % 1000).padStart(3, "0");
 }
 
-export function TakenoteTimeline({ tracks, fullMix, duration, time, lrc, seek, onEdit, loop, setLoop, disabled }: {
-  tracks: TimelineTrack[]; fullMix: boolean; duration: number; time: number; lrc: string; seek: (time: number) => void;
+export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, seek, onEdit, loop, setLoop, disabled }: {
+  cues: ExportLine[]; tracks: TimelineTrack[]; fullMix: boolean; duration: number; time: number; lrc: string; seek: (time: number) => void;
   onEdit: (lrc: string) => void; loop?: TimeRange; setLoop: (range?: TimeRange) => void; disabled: boolean;
 }) {
   const [waves, setWaves] = useState(new Map<File, Wave>());
@@ -25,6 +26,7 @@ export function TakenoteTimeline({ tracks, fullMix, duration, time, lrc, seek, o
   const [zoom, setZoom] = useState(1);
   const [position, setPosition] = useState(0);
   const [selected, setSelected] = useState<number>();
+  const [selectedWord, setSelectedWord] = useState<number>();
   const [error, setError] = useState("");
   const lines = useMemo(() => lrc.split(/\r?\n/).flatMap((raw, row) => {
     if (!hasLineTime(raw)) return [];
@@ -85,7 +87,27 @@ export function TakenoteTimeline({ tracks, fullMix, duration, time, lrc, seek, o
     onEdit(rows.join("\n"));
   }
 
-  const next = line && (lines.find(item => item.time > line.time)?.time ?? duration);
+  const next = line && (cues[lines.indexOf(line)]?.end ?? lines.find(item => item.time > line.time)?.time ?? duration);
+  const regions = lines.flatMap((item, index) => {
+    const cue = cues[index];
+    const words = item.words.flatMap((word, wordIndex) => {
+      if (word.time === null || !word.text.trim()) return [];
+      const timed = cue?.words?.find(candidate => candidate.start === word.time && candidate.text === word.text.trim());
+      const right = timed?.end ?? item.words[wordIndex + 1]?.time ?? cue?.end ?? word.time;
+      return [{ text: word.text.trim(), start: word.time, end: right, wordIndex: wordIndex as number | undefined }];
+    });
+    return (words.length ? words : [{
+      text: item.words.map(word => word.text).join("").trim(),
+      start: item.time, end: cue?.end ?? item.time, wordIndex: undefined,
+    }]).map(region => ({ ...region, row: item.row, track: cue?.track ?? "lead-1" }));
+  });
+
+  function choose(row: number, seconds: number, wordIndex?: number) {
+    setSelected(row);
+    setSelectedWord(wordIndex);
+    setError("");
+    seek(seconds);
+  }
 
   return <section className="takenote-timeline" aria-label="Timeline de la letra">
     <div className="actions">
@@ -105,8 +127,11 @@ export function TakenoteTimeline({ tracks, fullMix, duration, time, lrc, seek, o
     {tracks.length ? tracks.map(track => {
       const label = fullMix ? "Mezcla original" : trackLabels[track.id as keyof typeof trackLabels];
       const wave = waves.get(track.file);
+      const blocks = regions.filter(region => (fullMix || track.id === region.track) &&
+        region.start < end && Math.max(region.end, region.start + 0.01) > start);
       return <div className="takenote-wave-track" key={track.id}>
         <strong>{label}</strong>
+        <div className="takenote-wave-lane">
         <button type="button" className="takenote-wave" aria-label={`Situar cursor en la forma de onda de ${label}`}
           onClick={event => {
             if (!event.detail) { seek(start); return; }
@@ -118,21 +143,32 @@ export function TakenoteTimeline({ tracks, fullMix, duration, time, lrc, seek, o
           </svg> : <span>{wave?.error ?? "Preparando forma de onda…"}</span>}
           {time >= start && time <= end && <i style={{ left: percent(time) + "%" }} />}
         </button>
+        {blocks.map(block => {
+          const left = Math.max(0, percent(block.start));
+          const width = Math.min(100, percent(Math.max(block.start + 0.01, block.end))) - left;
+          return <button type="button" className="takenote-word-block" key={`${block.row}:${block.wordIndex}`}
+            style={{ left: left + "%", width: width + "%" }}
+            title={`${block.text} · ${preciseMark(block.start)}`}
+            aria-label={`${label}: ${block.text}, ${preciseMark(block.start)}`}
+            aria-pressed={selected === block.row && selectedWord === block.wordIndex}
+            onClick={() => choose(block.row, block.start, block.wordIndex)}>{block.text}</button>;
+        })}
+        </div>
       </div>;
     }) : <p>Selecciona el audio original para ver la forma de onda.</p>}
-    <div className="takenote-cues" aria-label="Marcas de letras">
+    {!tracks.length && <div className="takenote-cues" aria-label="Marcas de letras">
       {lines.filter(item => item.time >= start && item.time <= end).map(item => <button key={item.row}
-        type="button" aria-pressed={item.row === selected} onClick={() => { setSelected(item.row); seek(item.time); }}>
+        type="button" aria-pressed={item.row === selected} onClick={() => choose(item.row, item.time)}>
         <time>{preciseMark(item.time)}</time> {item.words.map(word => word.text).join("").trim()}
       </button>)}
-    </div>
+    </div>}
     {!lines.length && <p>Añade marcas LRC en el editor para situar la letra.</p>}
     {line && <div className="takenote-timing-controls">
       <div className="actions"><strong>Inicio de línea</strong>
         <button disabled={disabled} onClick={() => nudge(-0.01)}>−10 ms</button>
         <button disabled={disabled} onClick={() => nudge(0.01)}>+10 ms</button>
       </div>
-      {line.words.map((word, index) => word.time === null ? null : <div className="actions" key={index}>
+      {line.words.map((word, index) => word.time === null || (selectedWord !== undefined && selectedWord !== index) ? null : <div className="actions" key={index}>
         <span>{word.text} · {preciseMark(word.time)}</span>
         <button disabled={disabled} aria-label={`Adelantar ${word.text.trim()} 10 ms`} onClick={() => nudge(-0.01)}>−10 ms</button>
         <button disabled={disabled} aria-label={`Retrasar ${word.text.trim()} 10 ms`} onClick={() => nudge(0.01)}>+10 ms</button>

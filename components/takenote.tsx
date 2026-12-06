@@ -244,8 +244,8 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     setPlaying(playingNow);
   }
 
-  function editValues(next: Fields) {
-    dispatch({ type: "edit", values: next, at: Date.now() });
+  function editValues(next: Fields, groupTyping = true) {
+    dispatch({ type: "edit", values: next, at: groupTyping ? Date.now() : undefined });
     setMatches(undefined);
     setReview("");
   }
@@ -355,8 +355,8 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           }} />{band.label}
         </label>)}
       </fieldset>}
-      {mode === "timeline" && <TakenoteTimeline tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
-        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc })} seek={seconds => {
+      {mode === "timeline" && <TakenoteTimeline cues={exportProject.lines} tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
+        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc }, false)} seek={seconds => {
           playback?.pauseMonitor();
           if (player.current) player.current.currentTime = Math.min(duration, seconds);
           setTime(seconds);

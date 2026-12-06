@@ -585,3 +585,10 @@ video{border-radius:8px;max-height:550px}
 .lyric-line.takenote-adlib { text-align: end; font-size: clamp(.95rem, 1.7vw, 1.5rem); }
 .takenote-wave-track { display: grid; gap: .3rem; }
 .takenote-wave-track strong { font-size: .8rem; }
+.takenote-wave-lane { position: relative; overflow: hidden; }
+.takenote-word-block {
+  position: absolute; bottom: .4rem; min-width: .5rem; min-height: 1.7rem;
+  padding: 0 .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: #254b64; border-color: #6190a8; color: #fff; font-size: .73rem;
+}
+.takenote-word-block[aria-pressed="true"] { z-index: 1; background: #bdeaff; color: #142d40; }
