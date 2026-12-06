@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- KEYSCAN ofrece reinterpretaciones manuales 3:2 del tempo detectado con procedencia visible en los resultados y en DROPKIT. Estas opciones se calculan a partir del BPM y quedan fuera de la puntuación automática.
+
 - El BPM usa cuatro señales ponderadas: ataques 58 %, graves y medios 17 %, acentos de cuatro tiempos 10 % y acuerdo de fragmentos 15 %. El informe muestra los puntos por señal. La prueba sintética 92/138 BPM verifica que ambas rejillas aparezcan y que los acentos favorezcan 138. Queda calibrar los pesos con música real.
 
 - Si los perfiles tonales discrepan, KEYSCAN marca el veredicto como orientativo y permite escoger los candidatos de cada método. Una regresión sintética comprueba que Fa♯ mayor se conserve como alternativa frente a La♭ menor. El MP3 de Fashion Mood sigue sin estar disponible para una comprobación local.

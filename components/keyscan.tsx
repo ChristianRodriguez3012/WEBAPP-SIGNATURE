@@ -34,7 +34,11 @@ export function Keyscan({ limits, localMedia, send }: {
   const filenameLabel = [filenameBpm && filenameBpm + " BPM", filenameKey && keyLabel(filenameKey)].filter(Boolean).join(" · ");
   const tempo = correction?.bpm ?? estimatedBpm ?? filenameBpm;
   const key = correction?.key ?? estimatedKey ?? filenameKey;
-  const bpmSource = correction?.bpm != null ? correction.source : estimatedBpm === null && filenameBpm ? "Del nombre del archivo" : "";
+  const audioTempos = detectedTempo?.evidence?.map(candidate => candidate.bpm) ??
+    [detectedTempo?.bpm, detectedTempo?.alternateBpm];
+  const bpmSource = correction?.bpm != null ? correction.source
+    : selectedBpm != null && !audioTempos.includes(selectedBpm) ? "Ajuste manual del tempo"
+    : estimatedBpm === null && filenameBpm ? "Del nombre del archivo" : "";
   const keySource = correction?.key ? correction.source : !estimatedKey && filenameKey ? "Del nombre del archivo" : "";
   const hasDetails = Boolean(result || filenameLabel);
   const differsFromName = result && (
@@ -149,6 +153,18 @@ export function Keyscan({ limits, localMedia, send }: {
           ] as const).map(([label, value]) => <button key={label + value} type="button" aria-pressed={value === estimatedBpm}
             onClick={() => { setSelectedBpm(value); setCopyFeedback(""); }}>{label} · {value}</button>)}
         </div>}
+        {!correction && detectedTempo && <details className="disclosure">
+          <summary>Probar relación 3:2</summary>
+          <p>Estas opciones se calculan a partir del tempo detectado. Comprueba cuál encaja al escuchar el beat.</p>
+          <div className="actions keyscan-options">
+            {([
+              ["× 1,5", Math.round(detectedTempo.bpm * 15) / 10],
+              ["× ⅔", Math.round(detectedTempo.bpm * 20 / 3) / 10],
+            ] as const).filter(([, value]) => !audioTempos.includes(value)).map(([label, value]) =>
+              <button key={label} type="button" aria-pressed={estimatedBpm === value}
+                onClick={() => { setSelectedBpm(value); setCopyFeedback(""); }}>{label} · {value} BPM</button>)}
+          </div>
+        </details>}
         {!correction && distinctCandidates.length > 1 && <div className="actions keyscan-options" role="group" aria-label="Seleccionar tonalidad">
           {distinctCandidates.map((candidate, index) => <button key={keyTag(candidate)} type="button"
             aria-pressed={estimatedKey ? keyTag(candidate) === keyTag(estimatedKey) : false}
