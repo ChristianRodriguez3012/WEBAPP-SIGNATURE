@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- TAKENOTE prepara WAV compactos en el navegador antes de enviarlos a Gemini cuando hace falta. Chromium verificó un WAV estéreo de 4:54 convertido a PCM mono de 16 kHz y la respuesta de un proveedor simulado, sin usar el endpoint de FFmpeg.
+
 - El perfil acepta claves de Google AI Studio con prefijo separado por punto. Se probó con claves ficticias tanto en el perfil como en TAKENOTE.
 
 - El perfil de Gemini usa una clave por pestaña, descartada al recargar. Chromium probó dos cuentas sintéticas simultáneas en TAKENOTE y la ausencia de una clave compartida al recargar. La vista previa administrada bloquea la API de Google, así que la conexión real queda por validar en un entorno con ese acceso.

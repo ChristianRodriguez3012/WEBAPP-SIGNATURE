@@ -15,7 +15,7 @@ La interfaz usa San Francisco en Apple y también reconoce las familias locales 
 
 1. Abre el icono de perfil en SIGNATURE, genera tu [clave en Google AI Studio](https://aistudio.google.com/apikey) y pégala en el perfil. Queda en memoria hasta recargar o cerrar la pestaña. En el arranque local también puedes definir `GEMINI_API_KEY` en `.env.local`. La versión alojada requiere la clave de cada usuario.
 2. Puedes cambiar los modelos de texto, imagen y transcripción por separado. La disponibilidad y cuota dependen de tu cuenta. [Ejemplos del SDK oficial](https://github.com/googleapis/js-genai)
-3. TAKENOTE pide consentimiento. Si el audio supera el límite de envío a Gemini, SIGNATURE crea un MP3 mono de 64 kb/s en tu equipo y envía esa copia. Solicita eliminar el archivo remoto al terminar. La caducidad depende de Gemini si falla el borrado.
+3. TAKENOTE pide consentimiento. Si el audio supera el límite de envío a Gemini, SIGNATURE prepara una copia mono ligera en tu equipo y envía esa copia. El arranque local usa MP3 con FFmpeg y la vista previa usa WAV PCM desde el navegador. Solicita eliminar el archivo remoto al terminar. La caducidad depende de Gemini si falla el borrado.
 4. Si ya usabas `.env.local` con límites anteriores, actualiza solo esas variables con los valores del nuevo `.env.example` o quítalas para usar los valores por defecto. Conserva las claves en tu equipo.
 
 ## 3. Conectar el canal de YouTube

@@ -9,9 +9,10 @@ import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from
 import { usePlayback } from "./playback-context";
 import { GeminiSetup } from "./studio-ui";
 
-export function Takenote({ limits, geminiReady }: { limits: typeof defaults; geminiReady: boolean }) {
+export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof defaults; geminiReady: boolean; localMedia: boolean }) {
   const playback = usePlayback();
   const [audio, setAudio] = useState<File>();
+  const [duration, setDuration] = useState(0);
   const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
   const [consent, setConsent] = useState(false);
   const [language, setLanguage] = useState("auto");
@@ -52,8 +53,9 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
     return () => cancelAnimationFrame(animation);
   }, [playing]);
 
-  function changeAudio(file: File) {
+  function changeAudio(file: File, seconds?: number) {
     setAudio(file);
+    setDuration(seconds ?? 0);
     setConsent(false);
     setTime(0);
     setPlaying(false);
@@ -63,8 +65,14 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
     if (!audio || !consent) throw new Error("Selecciona un audio y autoriza el envío.");
     const form = new FormData();
     if (audio.size > limits.transcription * MiB) {
-      const compact = await (await media("prepare", audio)).blob();
-      form.set("audio", compact, "voz.mp3");
+      if (localMedia) {
+        const compact = await (await media("prepare", audio)).blob();
+        form.set("audio", compact, "voz.mp3");
+      } else {
+        const { prepareBrowserTranscription } = await import("../lib/browser-transcription");
+        const compact = await prepareBrowserTranscription(audio, duration, limits.transcription * MiB);
+        form.set("audio", compact, "voz.wav");
+      }
     } else form.set("audio", audio);
     form.set("consent", "yes");
     form.set("language", language);
