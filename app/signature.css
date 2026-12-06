@@ -596,3 +596,10 @@ video{border-radius:8px;max-height:550px}
 .takenote-word-block:active { cursor: grabbing; }
 .takenote-word-block[data-confidence] { background: var(--confidence); color: #fff; }
 .takenote-word-block[data-confidence][aria-pressed="true"] { outline: 2px solid #bdeaff; outline-offset: -2px; }
+.takenote-editor-line { display: grid; grid-template-columns: 5.25em minmax(0, 1fr); gap: .45rem; align-items: baseline; margin-block: .55rem; }
+.takenote-editor-line time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .8rem; }
+.takenote-editor-line > div { display: flex; flex-wrap: wrap; gap: .35rem; }
+.takenote-editor-line button { min-height: 2rem; padding: .3rem .5rem; }
+.takenote-editor-line button[data-confidence] { background: var(--confidence); color: #fff; }
+.takenote-editor-line button[aria-pressed="true"] { outline: 2px solid #bdeaff; outline-offset: -2px; }
+.takenote-word-edit label { display: grid; gap: .25rem; }

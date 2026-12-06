@@ -42,3 +42,46 @@ export function formatMark(seconds: number) {
 }
 
 export const lyricLanguages = { auto: "Detectar automáticamente", es: "Español", en: "Inglés", pt: "Portugués", fr: "Francés", it: "Italiano", ko: "Coreano", ja: "Japonés" };
+
+export function replaceLyricWord(lrc: string, plain: string, lineIndex: number, wordIndex: number, replacement: string) {
+  const lines = lrc.split(/\r?\n/);
+  const timed = lines.flatMap((text, row) => {
+    const mark = text.match(lineMark);
+    return mark ? [{ row, mark, time: seconds(mark) }] : [];
+  }).sort((a, b) => a.time - b.time);
+  const substitute = (text: string) => text.replace(/^(\s*)[\s\S]*?(\s*)$/, (_, before, after) => before + replacement + after);
+  if (!timed.length) {
+    const rows = plain.split(/\r?\n/);
+    const row = rows.map((text, index) => text.trim() ? index : -1).filter(index => index >= 0)[lineIndex];
+    if (row === undefined || wordIndex !== 0) return;
+    rows[row] = substitute(rows[row]);
+    return { lrc, lyrics: rows.join("\n") };
+  }
+  const item = timed[lineIndex];
+  if (!item) return;
+  const raw = lines[item.row];
+  const content = raw.slice(item.mark[0].length);
+  const markers = [...content.matchAll(wordMark)];
+  const ranges = [];
+  const firstEnd = markers[0]?.index ?? content.length;
+  if (firstEnd > 0) ranges.push({ start: 0, end: firstEnd });
+  for (const [index, marker] of markers.entries()) {
+    const start = marker.index + marker[0].length;
+    const end = markers[index + 1]?.index ?? content.length;
+    if (start < end) ranges.push({ start, end });
+  }
+  const range = ranges[wordIndex];
+  if (!range) return;
+  lines[item.row] = item.mark[0] + content.slice(0, range.start) +
+    substitute(content.slice(range.start, range.end)) + content.slice(range.end);
+  const updated = lines.join("\n");
+  const originalText = cleanLrc(content).trim();
+  const replacementText = cleanLrc(lines[item.row].slice(item.mark[0].length)).trim();
+  const plainRows = plain.split(/\r?\n/);
+  const plainIndex = plainRows[lineIndex]?.trim() === originalText ? lineIndex :
+    plainRows.findIndex(text => text.trim() === originalText);
+  if (plainIndex >= 0) plainRows[plainIndex] = replacementText;
+  const lyrics = plain.trim() ? plainRows.join("\n") : parseLyrics(updated).map(line =>
+    line.words.map(word => word.text).join("").trim()).join("\n");
+  return { lrc: updated, lyrics };
+}

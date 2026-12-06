@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { basename, download, request, textFile } from "../lib/client-media";
 import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
-import { formatMark, lyricLanguages, parseLyrics } from "../lib/lyrics";
+import { formatMark, lyricLanguages, parseLyrics, replaceLyricWord } from "../lib/lyrics";
 import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 import { TakenoteStemAudio } from "./takenote-stem-audio";
@@ -41,6 +41,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [loop, setLoop] = useState<TimeRange>();
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
+  const [wordEdit, setWordEdit] = useState<{ line: number; word: number; original: string; text: string }>();
   const [reference, setReference] = useState("");
   const [matches, setMatches] = useState<ReferenceMatch[]>();
   const [review, setReview] = useState("");
@@ -259,6 +260,26 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     setReview("");
   }
 
+  function saveWord() {
+    if (!wordEdit) return;
+    const word = lines[wordEdit.line]?.words[wordEdit.word];
+    const text = wordEdit.text.trim();
+    if (!word || word.text !== wordEdit.original || !text || /[<>]/.test(text)) return;
+    const updated = replaceLyricWord(values.lrc, values.lyrics, wordEdit.line, wordEdit.word, text);
+    if (!updated) return;
+    const ends = { ...wordEnds };
+    if (word.time !== null) {
+      const oldKey = wordEndKey(wordEdit.line, wordEdit.word, word.time, word.text);
+      const newKey = wordEndKey(wordEdit.line, wordEdit.word, word.time, text);
+      if (oldKey !== newKey && ends[oldKey] !== undefined) {
+        ends[newKey] = ends[oldKey];
+        delete ends[oldKey];
+      }
+    }
+    editValues({ ...values, ...updated, wordEnds: JSON.stringify(ends) }, false);
+    setWordEdit(undefined);
+  }
+
   return <div className="takenote-layout" data-live={mode === "lyrics" || undefined}
     style={coverUrl ? { "--takenote-cover": `url("${coverUrl}")` } as CSSProperties : undefined}>
     <div className="stack">
@@ -382,6 +403,20 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       {(mode === "lyrics" || mode === "edit") && <div className="lyric-stage" ref={stage}>
         {lines.length ? lines.map((line, index) => {
           const current = index === active;
+          if (mode === "edit") return <div className="takenote-editor-line" key={index}>
+            <time>{line.time === null ? "" : formatMark(line.time)}</time>
+            <div>{line.words.map((word, position) => {
+              if (!word.text.trim()) return null;
+              const band = word.time === null ? undefined : wordConfidence(exportProject.lines[index]?.track, word.time, word.text);
+              return <button key={position} type="button" disabled={job.busy}
+                aria-label={`Editar ${word.text.trim()}`} title="Editar texto"
+                aria-pressed={wordEdit?.line === index && wordEdit.word === position}
+                data-confidence={band && confidenceFilters.includes(band) ? band : undefined}
+                onClick={() => setWordEdit({ line: index, word: position, original: word.text, text: word.text.trim() })}>
+                {word.text.trim()}
+              </button>;
+            })}</div>
+          </div>;
           return <button key={index} ref={current ? activeRef : undefined}
             className={"lyric-line" + (exportProject.lines[index]?.track.startsWith("adlib") ? " takenote-adlib" : "") + (current ? " current" : "") + (line.time === null ? " untimed" : "")}
             aria-current={current ? "true" : undefined}
@@ -393,8 +428,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               const end = cue?.end ?? start;
               const amount = current && time >= start ? (end > start ? Math.min(1, (time - start) / (end - start)) : 1) : 0;
               const confidence = wordConfidence(exportProject.lines[index]?.track, start, word.text);
-              const highlight = confidence && (mode === "edit" ? confidenceFilters.includes(confidence) :
-                mode === "lyrics" && showConfidence && confidence !== "high");
+              const highlight = confidence && showConfidence && confidence !== "high";
               return <span key={position} className="takenote-live-word" data-confidence={highlight ? confidence : undefined}
                 style={{ "--word-progress": (amount * 100) + "%" } as CSSProperties}
                 onClick={event => {
@@ -428,6 +462,14 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
             {versions.map((version, index) => <option key={index} value={index}>{version.label}</option>)}
           </select>}
         </div>
+        {wordEdit && <form className="actions takenote-word-edit" onSubmit={event => { event.preventDefault(); saveWord(); }}>
+          <label>Texto seleccionado
+            <input autoFocus value={wordEdit.text} onChange={event => setWordEdit({ ...wordEdit, text: event.target.value })}
+              onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setWordEdit(undefined); } }} />
+          </label>
+          <button type="submit" disabled={job.busy || !wordEdit.text.trim() || /[<>]/.test(wordEdit.text)}>Aplicar texto</button>
+          <button type="button" onClick={() => setWordEdit(undefined)}>Cancelar edición</button>
+        </form>}
         <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={editValues} readOnly={job.busy} />
         <div className="actions"><button disabled={job.busy} onClick={() => editValues({
           ...values, lrc: values.lrc + (values.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
