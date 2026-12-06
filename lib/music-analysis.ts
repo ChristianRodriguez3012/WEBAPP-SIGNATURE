@@ -22,6 +22,14 @@ export type MusicAnalysis = {
   secondsAnalyzed: number;
 };
 
+export function parseKeyTag(value: string): MusicalKey | null {
+  const match = /^([A-G])([#♯b♭]?)\s*(minor|major|min|maj|menor|mayor|m)$/i.exec(value.trim());
+  if (!match) return null;
+  const natural = notes.indexOf(match[1].toUpperCase() as typeof notes[number]);
+  const accidental = match[2] ? ("#♯".includes(match[2]) ? 1 : -1) : 0;
+  return { root: (natural + accidental + 12) % 12, mode: /^(major|maj|mayor)$/i.test(match[3]) ? "major" : "minor" };
+}
+
 export function keyLabel(key: MusicalKey) {
   return notes[key.root] + (key.mode === "major" ? " mayor" : " menor");
 }

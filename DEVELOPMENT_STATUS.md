@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- KEYSCAN distingue el análisis de audio del nombre del archivo y permite corregir BPM o tonalidad antes de copiar o transferir a DROPKIT. Se validó la discrepancia, la corrección parcial y la procedencia con un archivo sintético en Chromium. El MP3 de la captura original no estaba disponible para reproducir la estimación.
+
 - En la revisión visual, Chromium comprobó el halo del icono activo, los fondos neutros y las ocho herramientas a 390 px. También se probaron edición de letra, borrador de YouTube, preparación de prompt, etiquetado MP3, edición del catálogo, exportación PDF, LEVEL y KEYSCAN.
 
 - En esta sesión se ejecutaron `node --test scripts/music-analysis.test.mjs`, `npm run typecheck` y `npm run build`. Los cinco casos del analizador cubren menor/mayor, pulso a mitad, atenuación, percusión, tono sostenido, silencio y duración mínima.

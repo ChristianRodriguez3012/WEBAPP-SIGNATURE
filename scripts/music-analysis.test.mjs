@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { analysisSampleRate, analyzeMusic, keyTag } from "../lib/music-analysis.ts";
+import { analysisSampleRate, analyzeMusic, camelotLabel, keyTag, parseKeyTag } from "../lib/music-analysis.ts";
 
 const rate = analysisSampleRate;
 const noteFrequency = note => 440 * 2 ** ((note - 69) / 12);
@@ -66,4 +66,11 @@ test("handles silence and refuses clips that are too short", () => {
   assert.equal(silent.key, null);
   assert.equal(silent.tempo, null);
   assert.throws(() => analyzeMusic(new Float32Array(rate)), /seis segundos/);
+});
+
+test("normalizes a stated key without relying on the audio estimate", () => {
+  assert.equal(keyTag(parseKeyTag("d minor")), "D minor");
+  assert.equal(camelotLabel(parseKeyTag("D menor")), "7A");
+  assert.equal(keyTag(parseKeyTag("Db maj")), "C# major");
+  assert.equal(parseKeyTag("open"), null);
 });

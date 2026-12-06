@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { analyzeInBrowser } from "../lib/browser-music";
+import { extractName } from "../lib/fields";
 import { media } from "../lib/client-media";
 import { MiB, type defaults } from "../lib/limits";
 import {
-  browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes,
-  type MusicAnalysis,
+  browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag,
+  type MusicAnalysis, type MusicalKey,
 } from "../lib/music-analysis";
-import { FilePicker, Panel, Status, useJob } from "./common";
+import { Field, FilePicker, Panel, Status, useJob } from "./common";
 
-export type MusicTransfer = { file: File; bpm: string; key: string };
+export type MusicTransfer = { file: File; bpm: string; key: string; source?: string };
 
 export function Keyscan({ limits, localMedia, send }: {
   limits: typeof defaults; localMedia: boolean; send: (track: MusicTransfer) => void;
@@ -19,11 +20,28 @@ export function Keyscan({ limits, localMedia, send }: {
   const [result, setResult] = useState<MusicAnalysis>();
   const [tempoScale, setTempoScale] = useState(1);
   const [useAlternate, setUseAlternate] = useState(false);
+  const [correction, setCorrection] = useState<{ bpm: number | null; key: MusicalKey | null; source: string }>();
+  const [bpmInput, setBpmInput] = useState("");
+  const [keyInput, setKeyInput] = useState("");
   const [copyFeedback, setCopyFeedback] = useState("");
   const job = useJob();
   const detectedTempo = result?.tempo;
-  const tempo = detectedTempo ? Math.round(detectedTempo.bpm * tempoScale * 10) / 10 : null;
-  const key = useAlternate ? result?.alternateKey : result?.key;
+  const estimatedBpm = detectedTempo ? Math.round(detectedTempo.bpm * tempoScale * 10) / 10 : null;
+  const estimatedKey = useAlternate ? result?.alternateKey : result?.key;
+  const tempo = correction?.bpm ?? estimatedBpm;
+  const key = correction?.key ?? estimatedKey;
+  const filename = track && extractName(track.file.name);
+  const filenameBpm = filename?.bpm ? Number(filename.bpm) : null;
+  const filenameKey = parseKeyTag(filename?.key ?? "");
+  const filenameLabel = [filenameBpm && filenameBpm + " BPM", filenameKey && keyLabel(filenameKey)].filter(Boolean).join(" · ");
+  const bpm = Number(bpmInput.trim().replace(",", "."));
+  const validBpm = Number.isFinite(bpm) && bpm >= 20 && bpm <= 400;
+  const manualKey = parseKeyTag(keyInput);
+
+  function apply(bpm: number | null, key: MusicalKey | null, source: string) {
+    setCorrection({ bpm, key, source });
+    setCopyFeedback("");
+  }
 
   async function analyze() {
     if (!track || track.duration < minimumMusicSeconds) {
@@ -34,6 +52,9 @@ export function Keyscan({ limits, localMedia, send }: {
       ? await (await media("music-info", track.file)).json()
       : await analyzeInBrowser(track.file);
     setResult(analysis);
+    setCorrection(undefined);
+    setBpmInput("");
+    setKeyInput("");
     setTempoScale(1);
     setUseAlternate(false);
     setCopyFeedback("");
@@ -58,6 +79,7 @@ export function Keyscan({ limits, localMedia, send }: {
           onFile={(file, duration) => {
             setTrack({ file, duration: duration ?? 0 });
             setResult(undefined);
+            setCorrection(undefined);
             setCopyFeedback("");
           }} />
         <div className="actions">
@@ -74,32 +96,52 @@ export function Keyscan({ limits, localMedia, send }: {
           <div>
             <dt>Tempo</dt>
             <dd>{tempo !== null ? <><strong>{tempo}</strong><span>BPM</span></> : "Sin pulso claro"}</dd>
-            {result.tempo && <small>Estimación {result.tempo.stability}</small>}
+            {correction?.bpm != null ? <small>{correction.source}</small> : result.tempo && <small>Estimación {result.tempo.stability}</small>}
           </div>
           <div>
             <dt>Tonalidad</dt>
             <dd>{key ? <><strong>{keyLabel(key)}</strong><span>{camelotLabel(key)}</span></> : "Sin tonalidad clara"}</dd>
-            {result.key && <small>{useAlternate ? "Alternativa tonal" : "Estimación " + result.key.stability}</small>}
+            {correction?.key ? <small>{correction.source}</small> : result.key && <small>{useAlternate ? "Alternativa tonal" : "Estimación " + result.key.stability}</small>}
           </div>
         </dl>
-        {detectedTempo && <div className="actions keyscan-options" role="group" aria-label="Interpretación del tempo">
+        {!correction && detectedTempo && <div className="actions keyscan-options" role="group" aria-label="Interpretación del tempo">
           {[0.5, 1, 2].map(scale => <button key={scale} type="button" aria-pressed={scale === tempoScale}
             onClick={() => { setTempoScale(scale); setCopyFeedback(""); }}>
             {scale === 0.5 ? "Mitad" : scale === 1 ? "Detectado" : "Doble"} · {Math.round(detectedTempo.bpm * scale * 10) / 10}
           </button>)}
         </div>}
-        {result.key && result.alternateKey && <div className="actions keyscan-options" role="group" aria-label="Seleccionar tonalidad">
+        {!correction && result.key && result.alternateKey && <div className="actions keyscan-options" role="group" aria-label="Seleccionar tonalidad">
           <button type="button" aria-pressed={!useAlternate} onClick={() => { setUseAlternate(false); setCopyFeedback(""); }}>{keyLabel(result.key)}</button>
           <button type="button" aria-pressed={useAlternate} onClick={() => { setUseAlternate(true); setCopyFeedback(""); }}>
             Alternativa · {keyLabel(result.alternateKey)}
           </button>
+        </div>}
+        {filenameLabel && <div className="keyscan-reference">
+          <p><strong>Nombre del archivo</strong> · {filenameLabel}</p>
+          <button type="button" onClick={() => apply(filenameBpm, filenameKey, "Del nombre del archivo")}>Usar datos del nombre</button>
+        </div>}
+        <details className="disclosure">
+          <summary>Corregir BPM o tonalidad</summary>
+          <div className="row">
+            <Field label="BPM confirmado"><input inputMode="decimal" placeholder={estimatedBpm ? String(estimatedBpm) : "Ej. 108"} value={bpmInput} onChange={event => setBpmInput(event.target.value)} /></Field>
+            <Field label="Tonalidad confirmada"><input placeholder="Ej. D menor" value={keyInput} onChange={event => setKeyInput(event.target.value)} /></Field>
+          </div>
+          <small role="status">{bpmInput.trim() && !validBpm ? "Introduce un BPM entre 20 y 400." :
+            keyInput.trim() && !manualKey ? "Usa una nota de A a G y el modo mayor o menor." : ""}</small>
+          <div className="actions">
+            <button type="button" disabled={Boolean((bpmInput.trim() && !validBpm) || (keyInput.trim() && !manualKey) || (!validBpm && !manualKey))}
+              onClick={() => apply(validBpm ? bpm : null, manualKey, "Confirmado por ti")}>Aplicar corrección</button>
+          </div>
+        </details>
+        {correction && <div className="actions">
+          <button type="button" onClick={() => { setCorrection(undefined); setCopyFeedback(""); }}>Volver al análisis de audio</button>
         </div>}
         {tempo === null && !key && <p>Prueba con un fragmento que tenga percusión o una progresión armónica más definida.</p>}
         <div className="actions">
           <button type="button" disabled={tempo === null} onClick={() => copy(String(tempo))}>Copiar BPM</button>
           <button type="button" disabled={!key} onClick={() => key && copy(keyTag(key))}>Copiar tonalidad</button>
           <button type="button" disabled={!track || (tempo === null && !key)}
-            onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "" })}>Llevar a DROPKIT</button>
+            onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "", source: correction?.source })}>Llevar a DROPKIT</button>
         </div>
         {copyFeedback && <p role="status">{copyFeedback}</p>}
         {track && track.duration > result.secondsAnalyzed + 1 && <p>Muestra analizada: {result.secondsAnalyzed} s repartidos en el archivo.</p>}

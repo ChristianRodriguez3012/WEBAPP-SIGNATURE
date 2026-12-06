@@ -54,7 +54,7 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
             }
             setSuggested(undefined);
             setData({ ...draft, bpm: incomingMusic.bpm || draft.bpm, key: incomingMusic.key || draft.key });
-            setSource("Estimación de KEYSCAN aplicada a la ficha");
+            setSource(incomingMusic.source ? incomingMusic.source + " · KEYSCAN" : "Estimación de KEYSCAN aplicada a la ficha");
             clearMusic();
           }}>Cargar audio y aplicar análisis</button>
           <button type="button" onClick={clearMusic}>Descartar</button>
