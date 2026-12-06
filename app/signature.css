@@ -543,3 +543,36 @@ video{border-radius:8px;max-height:550px}
 .gemini-profile-dialog::backdrop { background: #000a; }
 .gemini-profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .gemini-profile-heading h2 { margin: 0; font-size: 1.13rem; }
+
+.takenote-timeline { display: grid; align-content: start; gap: .8rem; padding: 1rem; min-width: 0; }
+.takenote-ruler { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; font-size: .75rem; }
+.takenote-wave { width: 100%; height: 6rem; position: relative; padding: 0; overflow: hidden; color: #94d6eb; background: #1e3542; }
+.takenote-wave svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; }
+.takenote-wave i { position: absolute; inset-block: 0; width: 2px; background: #fff; pointer-events: none; }
+.takenote-cues { display: flex; flex-wrap: wrap; gap: .4rem; }
+.takenote-cues time { font-variant-numeric: tabular-nums; }
+.takenote-timing-controls { display: grid; gap: .35rem; }
+.takenote-live-word { white-space: pre-wrap; }
+.lyric-line.current .takenote-live-word {
+  color: #fff;
+  background: linear-gradient(90deg, #fff var(--word-progress), #a0a3a8 var(--word-progress));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.lyric-line .takenote-live-word[data-doubt] {
+  color: #fcde8a;
+  background: #564b26;
+  -webkit-text-fill-color: currentColor;
+  border-radius: .2em;
+}
+.takenote-confidence { display: inline-grid; place-items: center; }
+.takenote-layout[data-live] { position: relative; isolation: isolate; border-radius: 16px; overflow: hidden; padding: .65rem; }
+.takenote-layout[data-live]::before {
+  content: ""; position: absolute; z-index: -1; inset: -24px;
+  background: linear-gradient(120deg, #0e1725c9, #152d3bba), var(--takenote-cover, none) center / cover, #152530;
+  filter: blur(20px);
+}
+.takenote-layout[data-live] .panel { background: #121c24b5; }
+.takenote-layout[data-live] .lyric-line:hover:not(:disabled) { background: #ffffff12; }
+.takenote-track { display: grid; gap: .35rem; margin: .7rem 0; overflow-wrap: anywhere; }
+.takenote-artwork { width: min(100%, 260px); aspect-ratio: 1; border-radius: 12px; background: var(--takenote-cover) center / cover; }
