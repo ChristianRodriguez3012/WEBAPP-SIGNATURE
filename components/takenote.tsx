@@ -8,6 +8,7 @@ import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
+import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
 import type { LocalTranscription } from "../lib/takenote/transcription";
 
 export function Takenote({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
@@ -21,6 +22,9 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
+  const [reference, setReference] = useState("");
+  const [matches, setMatches] = useState<ReferenceMatch[]>();
+  const [review, setReview] = useState("");
   const [zipFormats, setZipFormats] = useState<readonly ExportFormat[]>(exportFormats);
   const player = useRef<HTMLAudioElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
@@ -90,6 +94,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     setAudio(file);
     setDuration(seconds ?? 0);
     setTranscription(undefined);
+    setMatches(undefined); setReview("");
     setValues(emptyFields(transcriptionLabels));
     setTime(0);
     setPlaying(false);
@@ -103,6 +108,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     const result: LocalTranscription = await (await request("takenote", form)).json();
     if (!result.lines.length) return "El motor local no encontró palabras en este audio.";
     setTranscription(result);
+    setMatches(undefined); setReview("");
     setValues({
       language: result.language,
       lyrics: result.lines.map(line => line.words.map(word => word.text).join(" ")).join("\n"),
@@ -126,6 +132,20 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value)}>
           {Object.entries(lyricLanguages).filter(([key]) => ["auto", "es", "en"].includes(key)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></Field>
+        <details>
+          <summary>Letra de referencia (opcional)</summary>
+          <Field label="Pega la letra o las barras que escribiste">
+            <textarea rows={5} maxLength={12000} value={reference} onChange={event => {
+              setReference(event.target.value);
+              setMatches(undefined); setReview("");
+            }} />
+          </Field>
+          <button disabled={job.busy || !reference.trim() || !lines.length} onClick={() => {
+            setMatches(compareReference(lines.map(line => line.words.map(word => word.text).join("").trim()), reference));
+            setReview("");
+            setMode("notes");
+          }}>Comparar letra</button>
+        </details>
         {localMedia ? <>
           <p>Por ahora, selecciona una pista vocal aislada para transcribirla en tu equipo.</p>
           <button className="primary" disabled={job.busy || !audio}
@@ -167,7 +187,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         </div>}
       </div>}
       {mode === "edit" && <div className="lyric-editor">
-        <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={setValues} readOnly={job.busy} />
+        <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={next => { setValues(next); setMatches(undefined); setReview(""); }} readOnly={job.busy} />
         <div className="actions"><button disabled={job.busy} onClick={() => setValues(previous => ({
           ...previous, lrc: previous.lrc + (previous.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
         }))}>Añadir marca a {formatMark(time)}</button></div>
@@ -175,6 +195,29 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       </div>}
       {mode === "notes" && <div className="lyric-editor">
         <CodeFields labels={{ language: "Idioma detectado", notes: "Observaciones" }} values={values} update={setValues} readOnly={job.busy} />
+        {matches && <section aria-label="Comparación con la referencia">
+          <h3>Comparación con la referencia</h3>
+          <p>{matches.length} de {lines.length} líneas con coincidencia. La letra conserva tu edición.</p>
+          {matches.filter(match => match.differences.length > 0).map(match => <details key={match.line}>
+            <summary>Línea {match.line + 1} · {match.differences.length} diferencias</summary>
+            <p>{match.reference}</p>
+            <ul>{match.differences.map((item, index) => <li key={index}>
+              {item.heard ?? "Sin palabra en la letra"} → {item.reference ?? "Sin palabra en la referencia"}
+            </li>)}</ul>
+          </details>)}
+          {matches.some(match => match.differences.length > 0) && <button disabled={job.busy} onClick={() =>
+            job.run("Consultando Gemini…", async () => {
+              const cases = matches.filter(match => match.differences.length > 0).map(match => ({
+                line: match.line + 1, reference: match.reference, differences: match.differences,
+              }));
+              const text = JSON.stringify(cases);
+              if (text.length > 12000) throw new Error("La comparación es demasiado extensa. Prueba con una sección de la letra.");
+              const result: { review: string } = await (await request("ai", { action: "lyricReview", text })).json();
+              setReview(result.review);
+              return "Revisión textual lista.";
+            })}>Enviar discrepancias de texto a Gemini</button>}
+          {review && <><h4>Observaciones de Gemini</h4><p style={{ whiteSpace: "pre-wrap" }}>{review}</p></>}
+        </section>}
         {transcription && <p>{transcription.lines.reduce((total, line) => total + line.words.length, 0)} palabras detectadas. Las marcas iniciales se pueden corregir en el editor.</p>}
       </div>}
       </div>
