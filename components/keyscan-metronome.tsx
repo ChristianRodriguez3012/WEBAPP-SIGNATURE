@@ -20,6 +20,7 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
   const [trackVolume, setTrackVolume] = useState(28);
   const [clickVolume, setClickVolume] = useState(85);
   const [trialBpm, setTrialBpm] = useState<number>();
+  const [fineTempo, setFineTempo] = useState<{ suggestion: number; value: number }>();
   const [marker, setMarker] = useState<number>();
   const [meter, setMeter] = useState(4);
   const [position, setPosition] = useState(0);
@@ -28,7 +29,13 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
   const [message, setMessage] = useState("");
   const trial = trials.find(option => option.bpm === trialBpm) ??
     trials.find(option => option.bpm === bpm) ?? trials[0];
-  const tempo = trial?.bpm;
+  const tempo = fineTempo && fineTempo.suggestion === trial?.bpm ? fineTempo.value : trial?.bpm;
+
+  function tuneTempo(adjust: (current: number) => number) {
+    if (!trial || tempo == null) return;
+    const value = Math.min(400, Math.max(20, Math.round(adjust(tempo) * 1000) / 1000));
+    setFineTempo({ suggestion: trial.bpm, value });
+  }
   const suggestedStart = trial?.start;
   const start = marker ?? (meter === 4 ? suggestedStart : undefined) ?? audioStart;
 
@@ -180,14 +187,24 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
       </button>
       <button type="button" className="keyscan-icon keyscan-click-toggle" aria-label="Metrónomo" title="Metrónomo"
         aria-pressed={enabled} disabled={!tempo && !enabled} onClick={() => void toggle()}><KeyscanIcon name="metronome" /></button>
-      <Field label="Tempo sugerido"><select value={tempo ?? ""} disabled={!trials.length}
-        onChange={event => { setTrialBpm(Number(event.target.value)); setMarker(undefined); }}>
+      <Field label="Tempo sugerido"><select value={trial?.bpm ?? ""} disabled={!trials.length}
+        onChange={event => { setTrialBpm(Number(event.target.value)); setFineTempo(undefined); setMarker(undefined); }}>
         {!trials.length && <option value="">Analiza para ver el tempo</option>}
         {trials.map(option => <option key={option.bpm} value={option.bpm}>{option.bpm} BPM · {option.label}</option>)}
       </select></Field>
       <button type="button" className="keyscan-icon" aria-label="Usar este BPM" title="Usar este BPM"
         disabled={!tempo} onClick={() => { if (tempo) confirm(tempo); }}><KeyscanIcon name="check" /></button>
     </div>
+    {tempo != null && <div className="keyscan-tempo-tune" role="group" aria-label="Ajuste fino del BPM">
+      <output aria-live="polite">{tempo.toLocaleString("es", { maximumFractionDigits: 3 })} BPM</output>
+      <button type="button" aria-label="Bajar 0,1 BPM" disabled={tempo <= 20}
+        onClick={() => tuneTempo(value => value - 0.1)}>−0,1</button>
+      <button type="button" aria-label="Subir 0,1 BPM" disabled={tempo >= 400}
+        onClick={() => tuneTempo(value => value + 0.1)}>+0,1</button>
+      <button type="button" aria-label="Redondear al medio BPM más cercano"
+        disabled={tempo === Math.round(tempo * 2) / 2}
+        onClick={() => tuneTempo(value => Math.round(value * 2) / 2)}>Redondear</button>
+    </div>}
     <div className="keyscan-faders">
       <Field label={"Volumen beat · " + trackVolume + "%"}><input type="range" min={0} max={100} value={trackVolume}
         onChange={event => setTrackVolume(Number(event.target.value))} /></Field>

@@ -6,7 +6,7 @@ export function KeyscanWaveform({ waveform, position, duration, bpm, start, audi
   start: number; audioStart: number; meter: number; active: boolean; seek: (seconds: number) => void;
 }) {
   const interval = bpm ? 60 / bpm : 0;
-  const span = Math.min(duration || 8, Math.max(4, Math.min(12, interval ? interval * meter * 2 : 8)));
+  const span = Math.min(duration || 8, 8);
   const windowStart = Math.min(Math.floor(position / span) * span, Math.max(0, duration - span));
   const windowEnd = windowStart + span;
   const x = (time: number) => (time - windowStart) * 600 / span;

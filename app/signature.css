@@ -465,3 +465,13 @@ video{border-radius:8px;max-height:550px}
   .keyscan-layout:has(.keyscan-output) .keyscan-results > div + div { border-left: 0; padding: 9px 0 0; border-top: 1px solid var(--line-soft); }
   .keyscan-layout:has(.keyscan-output) .keyscan-output { border-top: 0; padding: 0; }
 }
+
+.keyscan-tempo-tune {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.keyscan-tempo-tune output { margin-inline-end: auto; color: var(--accent); font: .8rem var(--mono); }
+.keyscan-tempo-tune button { min-height: 40px; padding-inline: 9px; }

@@ -45,7 +45,7 @@ export function Keyscan({ limits, localMedia, send }: {
   if (trialBase) {
     const start = trials[0]?.start;
     for (const [factor, label] of [[1, "Del nombre"], [0.5, "Mitad"], [2 / 3, "× ⅔"], [1.5, "× 1,5"], [2, "Doble"]] as const) {
-      const value = Math.round(trialBase * factor * 10) / 10;
+      const value = Math.round(trialBase * factor * 1000) / 1000;
       if (value >= 20 && value <= 400 && !trials.some(option => Math.abs(option.bpm - value) < 0.5)) {
         trials.push({ bpm: value, label, start });
       }

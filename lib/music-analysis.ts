@@ -289,7 +289,7 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
     const left = curveValues[lag - 1], middle = curveValues[lag], right = curveValues[lag + 1];
     const curve = left - 2 * middle + right;
     const offset = curve < 0 ? 0.5 * (left - right) / curve : 0;
-    return Math.round(600 * rate / (lag + offset)) / 10;
+    return Math.round(60000 * rate / (lag + offset)) / 1000;
   }
 
   // A competing 3:2 pulse needs its own onset peak and a repeat at twice its period.
