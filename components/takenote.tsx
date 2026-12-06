@@ -49,10 +49,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const activeRef = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const job = useJob();
-  const channels = [
+  const channels = useMemo(() => [
     ...(audio ? [{ id: "lead-1", file: audio, duration: vocalDuration }] : []),
     ...Object.entries(inputMode === "multitrack" ? extraTracks : {}).flatMap(([id, track]) => track ? [{ id, ...track }] : []),
-  ];
+  ], [audio, extraTracks, inputMode, vocalDuration]);
   const master = channels.reduce<typeof channels[number] | undefined>((longest, channel) =>
     !longest || channel.duration > longest.duration ? channel : longest, undefined);
   const duration = master?.duration ?? 0;
@@ -355,7 +355,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           }} />{band.label}
         </label>)}
       </fieldset>}
-      {mode === "timeline" && <TakenoteTimeline audio={master?.file} duration={duration} time={time} lrc={values.lrc}
+      {mode === "timeline" && <TakenoteTimeline tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
         loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc })} seek={seconds => {
           playback?.pauseMonitor();
           if (player.current) player.current.currentTime = Math.min(duration, seconds);

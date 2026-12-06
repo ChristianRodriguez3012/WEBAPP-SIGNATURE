@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMark, hasLineTime, parseLyrics } from "../lib/lyrics";
+import { trackLabels } from "../lib/takenote/tracks";
 import { waveformPeaks } from "../lib/takenote/waveform";
+
+type TimelineTrack = { id: string; file: File; duration: number };
+type Wave = { path?: string; error?: string };
 
 export type TimeRange = { start: number; end: number };
 
@@ -12,11 +16,12 @@ function preciseMark(seconds: number) {
     String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(ms % 1000).padStart(3, "0");
 }
 
-export function TakenoteTimeline({ audio, duration, time, lrc, seek, onEdit, loop, setLoop, disabled }: {
-  audio?: File; duration: number; time: number; lrc: string; seek: (time: number) => void;
+export function TakenoteTimeline({ tracks, fullMix, duration, time, lrc, seek, onEdit, loop, setLoop, disabled }: {
+  tracks: TimelineTrack[]; fullMix: boolean; duration: number; time: number; lrc: string; seek: (time: number) => void;
   onEdit: (lrc: string) => void; loop?: TimeRange; setLoop: (range?: TimeRange) => void; disabled: boolean;
 }) {
-  const [wave, setWave] = useState<{ audio: File; peaks?: Float32Array; error?: string }>();
+  const [waves, setWaves] = useState(new Map<File, Wave>());
+  const cache = useRef(new WeakMap<File, Promise<Wave>>());
   const [zoom, setZoom] = useState(1);
   const [position, setPosition] = useState(0);
   const [selected, setSelected] = useState<number>();
@@ -32,18 +37,33 @@ export function TakenoteTimeline({ audio, duration, time, lrc, seek, onEdit, loo
   const start = (length - span) * position;
   const end = start + span;
   const percent = (seconds: number) => 100 * (seconds - start) / span;
-  const activeWave = wave?.audio === audio ? wave : undefined;
 
   useEffect(() => {
-    if (!audio) return;
     let current = true;
-    waveformPeaks(audio).then(peaks => {
-      if (current) setWave({ audio, peaks });
-    }, error => {
-      if (current) setWave({ audio, error: error instanceof Error ? error.message : "No se pudo generar la forma de onda." });
-    });
+    async function prepare() {
+      const available = new Map<File, Wave>();
+      for (const track of tracks) {
+        if (!current) return;
+        let pending = cache.current.get(track.file);
+        if (!pending) {
+          pending = waveformPeaks(track.file).then(peaks => ({
+            path: Array.from(peaks, (peak, index) => {
+              const x = ((index + 0.5) * track.duration / peaks.length).toFixed(5);
+              return `M${x} ${(50 - peak * 48).toFixed(2)}v${(peak * 96).toFixed(2)}`;
+            }).join(" "),
+          }), error => ({
+            error: error instanceof Error ? error.message : "No se pudo generar la forma de onda.",
+          }));
+          cache.current.set(track.file, pending);
+        }
+        available.set(track.file, await pending);
+        if (current) setWaves(new Map(available));
+      }
+      if (current && !tracks.length) setWaves(available);
+    }
+    void prepare();
     return () => { current = false; };
-  }, [audio]);
+  }, [tracks]);
 
   function nudge(delta: number, wordIndex?: number) {
     if (!line) return;
@@ -65,8 +85,6 @@ export function TakenoteTimeline({ audio, duration, time, lrc, seek, onEdit, loo
     onEdit(rows.join("\n"));
   }
 
-  const peaks = activeWave?.peaks;
-  const bars = peaks?.slice(Math.floor(start / length * peaks.length), Math.ceil(end / length * peaks.length));
   const next = line && (lines.find(item => item.time > line.time)?.time ?? duration);
 
   return <section className="takenote-timeline" aria-label="Timeline de la letra">
@@ -76,7 +94,7 @@ export function TakenoteTimeline({ audio, duration, time, lrc, seek, onEdit, loo
       </select></label>
       {zoom > 1 && <label>Desplazar <input type="range" min={0} max={1} step={0.001}
         value={position} onChange={event => setPosition(Number(event.target.value))} /></label>}
-      <button disabled={!loop && (!audio || !line || !next || next <= line.time)}
+      <button disabled={!loop && (!tracks.length || !line || !next || next <= line.time)}
         aria-pressed={!!loop} onClick={() => {
           if (loop) setLoop(undefined);
           else if (line && next) { setLoop({ start: line.time, end: next }); seek(line.time); }
@@ -84,17 +102,24 @@ export function TakenoteTimeline({ audio, duration, time, lrc, seek, onEdit, loo
     </div>
     <div className="takenote-ruler">{Array.from({ length: 5 }, (_, index) =>
       <time key={index}>{formatMark(start + index * span / 4)}</time>)}</div>
-    {audio ? <button type="button" className="takenote-wave" aria-label="Situar cursor en la forma de onda"
-      onClick={event => {
-        if (!event.detail) { seek(start); return; }
-        const rect = event.currentTarget.getBoundingClientRect();
-        seek(start + (event.clientX - rect.left) / rect.width * span);
-      }}>
-      {bars?.length ? <svg viewBox={`0 0 ${bars.length} 100`} preserveAspectRatio="none" aria-hidden="true">
-        <path d={Array.from(bars, (peak, i) => `M${i + 0.5} ${50 - peak * 48}v${peak * 96}`).join(" ")} />
-      </svg> : <span>{activeWave?.error ?? "Preparando forma de onda…"}</span>}
-      {time >= start && time <= end && <i style={{ left: percent(time) + "%" }} />}
-    </button> : <p>Selecciona el audio original para ver la forma de onda.</p>}
+    {tracks.length ? tracks.map(track => {
+      const label = fullMix ? "Mezcla original" : trackLabels[track.id as keyof typeof trackLabels];
+      const wave = waves.get(track.file);
+      return <div className="takenote-wave-track" key={track.id}>
+        <strong>{label}</strong>
+        <button type="button" className="takenote-wave" aria-label={`Situar cursor en la forma de onda de ${label}`}
+          onClick={event => {
+            if (!event.detail) { seek(start); return; }
+            const rect = event.currentTarget.getBoundingClientRect();
+            seek(start + (event.clientX - rect.left) / rect.width * span);
+          }}>
+          {wave?.path ? <svg viewBox={`${start} 0 ${span} 100`} preserveAspectRatio="none" aria-hidden="true">
+            <path d={wave.path} vectorEffect="non-scaling-stroke" strokeWidth=".8" />
+          </svg> : <span>{wave?.error ?? "Preparando forma de onda…"}</span>}
+          {time >= start && time <= end && <i style={{ left: percent(time) + "%" }} />}
+        </button>
+      </div>;
+    }) : <p>Selecciona el audio original para ver la forma de onda.</p>}
     <div className="takenote-cues" aria-label="Marcas de letras">
       {lines.filter(item => item.time >= start && item.time <= end).map(item => <button key={item.row}
         type="button" aria-pressed={item.row === selected} onClick={() => { setSelected(item.row); seek(item.time); }}>
