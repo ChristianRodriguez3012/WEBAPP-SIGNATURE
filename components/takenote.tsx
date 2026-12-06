@@ -41,6 +41,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [loop, setLoop] = useState<TimeRange>();
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
+  const [wordEditError, setWordEditError] = useState("");
   const [wordEdit, setWordEdit] = useState<{ line: number; word: number; original: string; text: string }>();
   const [reference, setReference] = useState("");
   const [matches, setMatches] = useState<ReferenceMatch[]>();
@@ -97,7 +98,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         const end = source?.at(-1)?.end ?? (Number.isFinite(inferredEnd) ? inferredEnd : undefined);
         const words = line.words.flatMap((word, position) => {
           if (word.time === null) return [];
-          const match = source?.[position];
+          const match = source?.find(item => formatMark(item.start) === formatMark(word.time! + 0.000001));
           const next = line.words[position + 1]?.time ?? end;
           const naturalEnd = match && formatMark(match.start) === formatMark(word.time + 0.000001) ? match.end : next;
           const wordEnd = wordEnds[wordEndKey(index, position, word.time, word.text)] ?? naturalEnd;
@@ -260,25 +261,45 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     setReview("");
   }
 
-  function saveWord() {
+  function saveWord(operation: "replace" | "insert" | "remove" = "replace") {
     if (!wordEdit) return;
-    const word = lines[wordEdit.line]?.words[wordEdit.word];
+    const line = lines[wordEdit.line];
+    const word = line?.words[wordEdit.word];
     const text = wordEdit.text.trim();
-    if (!word || word.text !== wordEdit.original || !text || /[<>]/.test(text)) return;
-    const updated = replaceLyricWord(values.lrc, values.lyrics, wordEdit.line, wordEdit.word, text);
-    if (!updated) return;
-    const ends = { ...wordEnds };
-    if (word.time !== null) {
-      const oldKey = wordEndKey(wordEdit.line, wordEdit.word, word.time, word.text);
-      const newKey = wordEndKey(wordEdit.line, wordEdit.word, word.time, text);
-      if (oldKey !== newKey && ends[oldKey] !== undefined) {
-        ends[newKey] = ends[oldKey];
-        delete ends[oldKey];
+    if (!word || word.text !== wordEdit.original || (operation !== "remove" && (!text || /[<>]/.test(text)))) return;
+    let insertedAt: number | undefined;
+    if (operation === "insert" && line.time !== null) {
+      const start = word.time ?? line.time;
+      const next = line.words.slice(wordEdit.word + 1).find(item => item.time !== null)?.time ??
+        exportProject.lines[wordEdit.line]?.end ?? duration;
+      if (next - start < 0.002) {
+        setWordEditError("No hay espacio entre las marcas. Ajusta los tiempos en el Timeline antes de insertar.");
+        return;
       }
+      insertedAt = Math.round((start + next) * 500) / 1000;
     }
+    const updated = replaceLyricWord(values.lrc, values.lyrics, wordEdit.line, wordEdit.word, text, operation, insertedAt);
+    if (!updated) return;
+    const ends: Record<string, number> = {};
+    const removedLine = operation === "remove" && !line.words.some((item, index) =>
+      index !== wordEdit.word && item.text.trim());
+    lines.forEach((item, lineIndex) => item.words.forEach((token, position) => {
+      if (token.time === null) return;
+      const selected = lineIndex === wordEdit.line && position === wordEdit.word;
+      if (selected && operation === "remove") return;
+      const end = wordEnds[wordEndKey(lineIndex, position, token.time, token.text)];
+      if (end === undefined) return;
+      const nextLine = removedLine && lineIndex > wordEdit.line ? lineIndex - 1 : lineIndex;
+      const nextPosition = lineIndex === wordEdit.line && position > wordEdit.word
+        ? position + (operation === "insert" ? 1 : operation === "remove" ? -1 : 0) : position;
+      const nextText = selected && operation === "replace" ? text : token.text;
+      ends[wordEndKey(nextLine, nextPosition, token.time, nextText)] = end;
+    }));
     editValues({ ...values, ...updated, wordEnds: JSON.stringify(ends) }, false);
     setWordEdit(undefined);
+    setWordEditError("");
   }
+
 
   return <div className="takenote-layout" data-live={mode === "lyrics" || undefined}
     style={coverUrl ? { "--takenote-cover": `url("${coverUrl}")` } as CSSProperties : undefined}>
@@ -412,7 +433,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
                 aria-label={`Editar ${word.text.trim()}`} title="Editar texto"
                 aria-pressed={wordEdit?.line === index && wordEdit.word === position}
                 data-confidence={band && confidenceFilters.includes(band) ? band : undefined}
-                onClick={() => setWordEdit({ line: index, word: position, original: word.text, text: word.text.trim() })}>
+                onClick={() => { setWordEditError(""); setWordEdit({ line: index, word: position, original: word.text, text: word.text.trim() }); }}>
                 {word.text.trim()}
               </button>;
             })}</div>
@@ -468,7 +489,11 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setWordEdit(undefined); } }} />
           </label>
           <button type="submit" disabled={job.busy || !wordEdit.text.trim() || /[<>]/.test(wordEdit.text)}>Aplicar texto</button>
+          <button type="button" disabled={job.busy || !wordEdit.text.trim() || /[<>]/.test(wordEdit.text) || wordEdit.text.trim() === wordEdit.original.trim()}
+            onClick={() => saveWord("insert")}>Insertar después</button>
+          <button type="button" disabled={job.busy} onClick={() => saveWord("remove")}>Eliminar selección</button>
           <button type="button" onClick={() => setWordEdit(undefined)}>Cancelar edición</button>
+          {wordEditError && <p role="alert">{wordEditError}</p>}
         </form>}
         <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={editValues} readOnly={job.busy} />
         <div className="actions"><button disabled={job.busy} onClick={() => editValues({
