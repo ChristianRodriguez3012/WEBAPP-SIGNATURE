@@ -559,12 +559,18 @@ video{border-radius:8px;max-height:550px}
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
-.lyric-line .takenote-live-word[data-doubt] {
-  color: #fcde8a;
-  background: #564b26;
+[data-confidence="high"] { --confidence: #225a47; }
+[data-confidence="medium"] { --confidence: #665821; }
+[data-confidence="low"] { --confidence: #71471f; }
+[data-confidence="very-low"] { --confidence: #74363b; }
+.lyric-line .takenote-live-word[data-confidence], .takenote-confidence-filters label[data-confidence] {
+  color: #fff;
+  background: var(--confidence);
   -webkit-text-fill-color: currentColor;
   border-radius: .2em;
 }
+.takenote-confidence-filters { display: flex; gap: .5rem; flex-wrap: wrap; margin: .5rem 1rem; }
+.takenote-confidence-filters label { padding: .35rem .5rem; }
 .takenote-confidence { display: inline-grid; place-items: center; }
 .takenote-layout[data-live] { position: relative; isolation: isolate; border-radius: 16px; overflow: hidden; padding: .65rem; }
 .takenote-layout[data-live]::before {

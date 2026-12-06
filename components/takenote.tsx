@@ -11,6 +11,7 @@ import { TakenoteStemAudio } from "./takenote-stem-audio";
 import { TakenoteTimeline, type TimeRange } from "./takenote-timeline";
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
+import { confidenceBand, confidenceBands, type ConfidenceBand } from "../lib/takenote/confidence";
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
 import { lyricHistory, lyricHistoryReducer } from "../lib/takenote/history";
 import { draftKey, readDraft, sameDraftAudio, type DraftAudio, type TakenoteDraft } from "../lib/takenote/draft";
@@ -35,6 +36,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [mode, setMode] = useState<"lyrics" | "edit" | "notes" | "timeline">("lyrics");
   const [time, setTime] = useState(0);
   const [showConfidence, setShowConfidence] = useState(false);
+  const [confidenceFilters, setConfidenceFilters] = useState<ConfidenceBand[]>(() => confidenceBands.map(band => band.id));
   const [loop, setLoop] = useState<TimeRange>();
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
@@ -344,6 +346,15 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
+      {mode === "edit" && transcription && <fieldset className="takenote-confidence-filters">
+        <legend>Confianza por palabra</legend>
+        {confidenceBands.map(band => <label key={band.id} className="check" data-confidence={band.id}>
+          <input type="checkbox" checked={confidenceFilters.includes(band.id)} onChange={event => {
+            const checked = event.target.checked;
+            setConfidenceFilters(previous => checked ? [...previous, band.id] : previous.filter(item => item !== band.id));
+          }} />{band.label}
+        </label>)}
+      </fieldset>}
       {mode === "timeline" && <TakenoteTimeline audio={master?.file} duration={duration} time={time} lrc={values.lrc}
         loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc })} seek={seconds => {
           playback?.pauseMonitor();
@@ -364,9 +375,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               const end = cue?.end ?? start;
               const amount = current && time >= start ? (end > start ? Math.min(1, (time - start) / (end - start)) : 1) : 0;
               const source = acousticWords.get(exportProject.lines[index]?.track + ":" + formatMark(start + 0.000001));
-              const confidence = source?.text === word.text.trim() ? source.confidence : null;
-              const doubt = mode === "lyrics" && showConfidence && confidence !== null && confidence < 0.85;
-              return <span key={position} className="takenote-live-word" data-doubt={doubt || undefined}
+              const confidence = confidenceBand(source?.text === word.text.trim() ? source.confidence : undefined);
+              const highlight = confidence && (mode === "edit" ? confidenceFilters.includes(confidence) :
+                mode === "lyrics" && showConfidence && confidence !== "high");
+              return <span key={position} className="takenote-live-word" data-confidence={highlight ? confidence : undefined}
                 style={{ "--word-progress": (amount * 100) + "%" } as CSSProperties}
                 onClick={event => {
                   if (!player.current) return;
