@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { analysisSampleRate, analyzeMusic, keyTag } from "../lib/music-analysis.ts";
+
+const rate = analysisSampleRate;
+const noteFrequency = note => 440 * 2 ** ((note - 69) / 12);
+
+function loop(bpm, chords, seconds = 22) {
+  const samples = new Float32Array(seconds * rate);
+  const duration = 60 / bpm;
+  let seed = 71593;
+  function noise() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0xffffffff * 2 - 1;
+  }
+  for (let i = 0; i < samples.length; i++) {
+    const time = i / rate;
+    const beat = Math.floor(time / duration);
+    const bar = Math.floor(beat / 4);
+    const phase = time - beat * duration;
+    const swell = Math.min(1, (time - bar * duration * 4) * 40 + 0.04);
+    const hatPhase = phase % (duration / 2);
+    let sample = beat % 2 === 0
+      ? 0.36 * Math.sin(2 * Math.PI * (52 * phase + 1.8 * (1 - Math.exp(-phase * 45)))) * Math.exp(-phase * 23)
+      : 0.37 * noise() * Math.exp(-phase * 62);
+    sample += 0.12 * noise() * Math.exp(-hatPhase * 147);
+    const chord = chords[bar % chords.length];
+    for (const [index, note] of chord.entries()) {
+      const angle = 2 * Math.PI * noteFrequency(note) * time;
+      sample += swell * (Math.sin(angle) + 0.24 * Math.sin(2 * angle)) * (index === 0 ? 0.13 : 0.055);
+    }
+    samples[i] = sample;
+  }
+  return samples;
+}
+
+test("estimates the beat rate rather than the kick/snare pair rate", () => {
+  const result = analyzeMusic(loop(140, [[45, 57, 60, 64], [41, 57, 60, 65], [38, 57, 62, 65], [40, 56, 59, 64]]));
+  assert.ok(result.tempo && Math.abs(result.tempo.bpm - 140) < 1);
+  assert.equal(keyTag(result.key), "A minor");
+});
+
+test("recognizes a major progression on a slower beat", () => {
+  const result = analyzeMusic(loop(96, [[48, 60, 64, 67], [41, 57, 60, 65], [43, 55, 59, 62], [48, 55, 60, 64]]));
+  assert.ok(result.tempo && Math.abs(result.tempo.bpm - 96) < 1);
+  assert.equal(keyTag(result.key), "C major");
+});
+
+test("keeps the tempo and key after a quiet stereo downmix", () => {
+  const samples = loop(96, [[48, 60, 64, 67], [41, 57, 60, 65], [43, 55, 59, 62], [48, 55, 60, 64]]);
+  const result = analyzeMusic(samples.map(sample => Math.round(sample * 3276.7) / 32768));
+  assert.ok(result.tempo && Math.abs(result.tempo.bpm - 96) < 1);
+  assert.equal(keyTag(result.key), "C major");
+});
+
+test("does not assign a tempo to a steady note or a key to percussion", () => {
+  const steady = Float32Array.from({ length: rate * 8 }, (_, i) => 0.45 * Math.sin(2 * Math.PI * 220 * i / rate));
+  assert.equal(analyzeMusic(steady).tempo, null);
+  const percussion = analyzeMusic(loop(96, [[]]));
+  assert.ok(percussion.tempo && Math.abs(percussion.tempo.bpm - 96) < 1);
+  assert.equal(percussion.key, null);
+});
+
+test("handles silence and refuses clips that are too short", () => {
+  const silent = analyzeMusic(new Float32Array(rate * 8));
+  assert.equal(silent.key, null);
+  assert.equal(silent.tempo, null);
+  assert.throws(() => analyzeMusic(new Float32Array(rate)), /seis segundos/);
+});

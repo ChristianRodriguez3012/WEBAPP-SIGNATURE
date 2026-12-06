@@ -7,6 +7,7 @@ import { Dropkit, Sleeve } from "./creation";
 import { AudioDock } from "./audio-dock";
 import { PlaybackContext } from "./playback-context";
 import { Takenote } from "./takenote";
+import { Keyscan, type MusicTransfer } from "./keyscan";
 import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
 
@@ -33,6 +34,11 @@ const modules = [
     // The cord from the punched hole makes the S and meets the edge of the tag.
     symbol: "M5 5h10.2a3.4 3.4 0 0 1 2.4 1l13 13a2.4 2.4 0 0 1 0 3.4l-8.2 8.2a2.4 2.4 0 0 1-3.4 0l-13-13a3.4 3.4 0 0 1-1-2.4Z M13.5 10.7c4.1-.9 7.2.8 7.2 3.6 0 2.5-4.9 3.4-4.9 6.4s4.3 4.6 10.4 5.8",
     detail: "M14.5 10.5a2.15 2.15 0 1 1-4.3 0 2.15 2.15 0 0 1 4.3 0Z",
+  },
+  {
+    id: "keyscan", name: "KEYSCAN", label: "Tonalidad y BPM", initials: "KS", color: "#e7a2ab",
+    // The branches of the key form the K; the winding scanner trace suggests the S.
+    symbol: "M11.3 9.5a5.8 5.8 0 1 1-8 8.4 5.8 5.8 0 0 1 8-8.4Z M12.7 17.5l7-6.8c3.9-3.8 10.1-5.1 12-1.3 1.5 3-3 5.8-7.1 7.8s-7.5 5.3-5.6 8c2 2.8 7.3 1.6 12-2.2 M12.7 17.5l6.5 7.7",
   },
   {
     id: "index", name: "INDEX", label: "Catálogo y canal", initials: "I", color: "#74d5ee",
@@ -67,6 +73,7 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
   const [art, setArt] = useState<File>();
   const [sleeveBrief, setSleeveBrief] = useState<Fields>();
   const [track, setTrack] = useState<File>();
+  const [musicTransfer, setMusicTransfer] = useState<MusicTransfer>();
   const monitor = useRef<HTMLAudioElement>(null);
   const playing = useRef<HTMLMediaElement | null>(null);
   const selectAudio = useCallback((file: File) => {
@@ -94,10 +101,12 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
   const current = modules.find(item => item.id === selected)!;
   const content = {
     takenote: <Takenote limits={limits} geminiReady={geminiReady} />,
-    dropkit: <Dropkit limits={limits} share={setShared} coverFromSleeve={art} geminiReady={geminiReady}
+    dropkit: <Dropkit limits={limits} incomingMusic={musicTransfer} clearMusic={() => setMusicTransfer(undefined)} share={setShared} coverFromSleeve={art} geminiReady={geminiReady}
       openSleeve={fields => { setShared(fields); setSleeveBrief({ ...fields }); navigate("sleeve"); }} />,
     sleeve: <Sleeve imported={shared} incoming={sleeveBrief} geminiReady={geminiReady} shareCover={setArt} />,
     stamp: <Stamp limits={limits} imported={shared} coverFromSleeve={art} />,
+    keyscan: <Keyscan limits={limits} localMedia={localMedia}
+      send={analysis => { setMusicTransfer(analysis); navigate("dropkit"); }} />,
     index: <IndexTool imported={shared} youtubeReady={youtubeReady} />,
     dealpack: <Dealpack limits={limits} imported={shared} localMedia={localMedia} geminiReady={geminiReady} />,
     level: <Level limits={limits} />,

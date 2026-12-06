@@ -5,6 +5,7 @@ import { basename, download, media, request } from "../lib/client-media";
 import { emptyFields, extractName, metadataLabels, sleeveLabels, youtubeDraft, youtubeLabels, type Fields } from "../lib/fields";
 import type { defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import type { MusicTransfer } from "./keyscan";
 import { Chips, CoverPlaceholder, GeminiSetup, Review } from "./studio-ui";
 
 type Limits = typeof defaults;
@@ -12,8 +13,9 @@ type SharedProps = { coverFromSleeve?: File; geminiReady: boolean };
 const genres = ["Trap", "Hip-hop", "R&B", "Drill", "Reggaetón", "Afrobeat"];
 const moods = ["Nocturna", "Melancólica", "Energética", "Cinematográfica", "Etérea"];
 
-export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleeve }: SharedProps & {
+export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleeve, incomingMusic, clearMusic }: SharedProps & {
   limits: Limits; share: (fields: Fields) => void; openSleeve: (fields: Fields) => void;
+  incomingMusic?: MusicTransfer; clearMusic: () => void;
 }) {
   const [audio, setAudio] = useState<File>();
   const [cover, setCover] = useState<File>();
@@ -39,6 +41,25 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
   }
   return <div className="release-layout">
     <div className="stack">
+      {incomingMusic && <Panel title="Análisis de KEYSCAN">
+        <p>{incomingMusic.file.name} · {[incomingMusic.bpm && incomingMusic.bpm + " BPM", incomingMusic.key].filter(Boolean).join(" · ")}</p>
+        <div className="actions">
+          <button type="button" className="primary" disabled={renderJob.busy || nameJob.busy} onClick={() => {
+            const file = incomingMusic.file;
+            const sameAudio = audio?.name === file.name && audio.size === file.size && audio.lastModified === file.lastModified;
+            const draft = sameAudio ? data : extractName(file.name);
+            if (!sameAudio) {
+              setAudio(file);
+              setOutputs(emptyFields(youtubeLabels));
+            }
+            setSuggested(undefined);
+            setData({ ...draft, bpm: incomingMusic.bpm || draft.bpm, key: incomingMusic.key || draft.key });
+            setSource("Estimación de KEYSCAN aplicada a la ficha");
+            clearMusic();
+          }}>Cargar audio y aplicar análisis</button>
+          <button type="button" onClick={clearMusic}>Descartar</button>
+        </div>
+      </Panel>}
       <Panel title="Composición del video">
         <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}>
           {currentVideo && videoUrl ? <video src={videoUrl} poster={coverUrl || undefined} controls preload="metadata" aria-label="Vista previa del MP4" /> :

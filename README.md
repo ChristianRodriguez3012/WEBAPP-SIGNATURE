@@ -1,13 +1,13 @@
 # SIGNATURE
 
-Music workflow tools. Siete herramientas para preparar beats y lanzamientos desde tu equipo.
+Music workflow tools. Ocho herramientas para preparar beats y lanzamientos desde tu equipo.
 
 La interfaz usa San Francisco en Apple y también reconoce las familias locales SF Pro Text, SF Pro Display y SF Pro. En Windows usa Segoe UI cuando esas fuentes no están disponibles.
 
 ## 1. Arrancar en Windows
 
 1. Instala [Node.js 24 LTS con npm](https://nodejs.org/) y extrae el ZIP en una carpeta local.
-2. Instala una [compilación de FFmpeg](https://ffmpeg.org/download.html#build-windows) con ffprobe, libx264, AAC y libmp3lame. Añade los ejecutables a PATH o indica sus rutas en `.env.local`. FFmpeg se usa para renderizar video, crear la copia ligera de TAKENOTE, etiquetar audio y medir sonoridad.
+2. Instala una [compilación de FFmpeg](https://ffmpeg.org/download.html#build-windows) con ffprobe, libx264, AAC y libmp3lame. Añade los ejecutables a PATH o indica sus rutas en `.env.local`. FFmpeg se usa para renderizar video, crear la copia ligera de TAKENOTE, etiquetar audio, medir sonoridad y analizar audios largos en KEYSCAN.
 3. Haz doble clic en `start-local.bat`. El primer arranque descarga dependencias fijadas en `package-lock.json`. Si el navegador no abre automáticamente, visita http://localhost:3000.
 4. Mantén abierta la ventana de comandos. Para detener el servidor, pulsa **Ctrl+C** y confirma si Windows lo solicita.
 
@@ -27,7 +27,7 @@ La interfaz usa San Francisco en Apple y también reconoce las familias locales 
 
 ## 4. Usar los módulos
 
-El reproductor inferior reproduce WAV y MP3 desde tu equipo. El audio que cargas en TAKENOTE, DROPKIT, STAMP o LEVEL queda listo en la barra. También puedes abrir un audio directamente desde la barra. La barra conserva la posición al cambiar de herramienta. Al entrar a TAKENOTE o reproducir audio o video en una vista dedicada, el reproductor inferior se pausa. El espectro usa las frecuencias reales del audio durante la reproducción.
+El reproductor inferior reproduce WAV y MP3 desde tu equipo. El audio que cargas en TAKENOTE, DROPKIT, STAMP, LEVEL o KEYSCAN queda listo en la barra. También puedes abrir un audio directamente desde la barra. La barra conserva la posición al cambiar de herramienta. Al entrar a TAKENOTE o reproducir audio o video en una vista dedicada, el reproductor inferior se pausa. El espectro usa las frecuencias reales del audio durante la reproducción.
 
 1. **TAKENOTE**. Carga WAV o MP3, elige idioma y transcribe, o pega tu letra. El reproductor sigue las líneas y resalta palabras si tienen marcas. En el editor puedes corregir `[mm:ss.xx]` por línea y `<mm:ss.xx>` por palabra. Ajusta las marcas aproximadas de Gemini y exporta TXT, LRC normal o LRC por palabra.
 2. **DROPKIT**. Selecciona audio y portada o importa una de SLEEVE. Revisa la ficha detectada en el nombre y, si quieres, aplica sugerencias de Gemini de forma individual. «Completar con mis datos» arma el borrador usando la ficha actual. Exporta H.264 en 720p o 1080p con AAC-LC a 48 kHz, 384 kb/s en estéreo o 192 kb/s en mono. YouTube puede volver a codificar la subida. [Ajustes recomendados de YouTube](https://support.google.com/youtube/answer/1722171)
@@ -48,3 +48,9 @@ El reproductor inferior reproduce WAV y MP3 desde tu equipo. El audio que cargas
 
 1. Ejecuta `npm ci` y `npm run dev`. Para archivos grandes en Linux/macOS usa `SIGNATURE_LOCAL_MEDIA=1 npm run dev -- --hostname localhost --port 3000`.
 2. Ejecuta `npm run typecheck` y `npm run build`. Los adaptadores están en `lib/` y los manejadores en `app/api/`. Los endpoints de medios grandes y OAuth están habilitados solo para localhost.
+
+### KEYSCAN
+
+Carga un WAV o MP3 de al menos seis segundos y pulsa **Analizar audio**. Verás una estimación de BPM y tonalidad, el código Camelot y el perfil de notas cuando haya señal tonal suficiente. Puedes elegir tempo mitad o doble, copiar los valores y enviar el análisis a DROPKIT. La tonalidad puede variar en temas con modulaciones y el pulso puede ser ambiguo en mezclas sin percusión regular. En audios largos analiza tres fragmentos repartidos en el tiempo.
+
+En el navegador admite hasta 48 MiB y cuatro minutos, sujeto también a tus límites de SIGNATURE. En el arranque local, FFmpeg procesa archivos más grandes dentro de los límites configurados. KEYSCAN realiza cálculo local y no requiere Gemini ni una cuenta.

@@ -1,0 +1,36 @@
+# Estado de desarrollo de SIGNATURE
+
+Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f69f94c`, que integró las iniciales en el trazo de los iconos. El bloque recuperado de esta sesión es KEYSCAN. Para volver a ejecutarlo, usa Node.js 24, `npm ci` y las instrucciones de [README.md](README.md).
+
+## Funcionalidades implementadas
+
+| Área | Implementación |
+| --- | --- |
+| KEYSCAN | Estima BPM, tonalidad mayor/menor y Camelot a partir de WAV o MP3. Permite elegir mitad o doble, copiar valores y aplicar audio y resultados en DROPKIT con confirmación. |
+| Reproductor | Reproduce audio local, ofrece búsqueda por tiempo y muestra un espectro medido. Cede la reproducción a las vistas dedicadas y conserva la posición al cambiar de módulo. |
+| TAKENOTE | Reproduce letras sincronizadas por línea y palabra si hay marcas. Permite elegir idioma, editar, copiar, ver observaciones y exportar TXT o LRC. La transcripción remota requiere Gemini y consentimiento. |
+| DROPKIT | Completa datos a partir del nombre o de KEYSCAN, usa portadas de SLEEVE, prepara metadatos de YouTube y renderiza MP4 local con FFmpeg. Gemini puede sugerir correcciones y metadatos. |
+| SLEEVE | Lee el nombre sin cargar el audio, permite hasta tres artistas y elige el formato de la portada. Gemini genera el prompt y la imagen. Comparte la portada con DROPKIT y STAMP durante la sesión. |
+| STAMP | Crea una copia etiquetada, importa datos de DROPKIT y portadas de SLEEVE. MP3 admite portada incrustada y WAV tiene exportación complementaria en JSON. |
+| INDEX | Catálogo persistente con copia de seguridad, importación y edición. El conector OAuth consulta el canal y permite abrir cada video en YouTube Studio. |
+| DEALPACK | Plantillas de licencia, precio y moneda editables, PDF y ZIP con varios adjuntos. Gemini ofrece sugerencias de redacción. |
+| LEVEL | Mide LUFS y picos con FFmpeg, dibuja el histórico de sonoridad y exporta WAV ajustado. |
+
+## Validación
+
+- En esta sesión se ejecutaron `node --test scripts/music-analysis.test.mjs`, `npm run typecheck` y `npm run build`. Los cinco casos del analizador cubren menor/mayor, pulso a mitad, atenuación, percusión, tono sostenido, silencio y duración mínima.
+- Chromium comprobó análisis WAV en el Worker sin solicitudes POST, Camelot, cambio de tempo, portapapeles, transferencia a DROPKIT y ancho móvil. La regresión del reproductor comprobó WAV/MP3, espectro, búsqueda y pausa mutua con TAKENOTE, LEVEL y MP4.
+- La ruta local con FFmpeg devolvió do mayor y aproximadamente 96 BPM para WAV estéreo en contrafase y para MP3 de 245 s en mono y estéreo. Los MP3 analizaron tres fragmentos, 108 s en total.
+- Las pruebas anteriores generaron MP4, WAV procesado, MP3 etiquetado, PDF, ZIP y LRC, y ejercitaron el catálogo. Las pruebas anteriores de respuestas de Gemini y OAuth usaron proveedores de prueba. La validación con cuentas reales sigue pendiente.
+
+## Decisiones técnicas y límites conocidos
+
+- KEYSCAN usa el mismo analizador DSP en el navegador y en la ruta local de medios. Decodifica a 11 025 Hz, analiza en un Worker en el navegador y delega a FFmpeg en localhost para superar 48 MiB o cuatro minutos. Para temas largos toma tres fragmentos de 36 segundos. No requiere Gemini.
+- El BPM y la tonalidad son estimaciones. Un patrón con acentos alternados puede admitir mitad o doble, y una modulación puede cambiar la tonalidad dentro de un mismo archivo. Falta una evaluación contra una colección anotada de música real.
+- El catálogo INDEX persiste en el navegador. Los borradores de trabajo, los resultados de análisis y las portadas compartidas conservan su estado durante la sesión. Tras recargar, hay que volver a cargar los archivos de audio.
+- Gemini requiere credenciales, modelos habilitados y cuota. Las marcas por palabra de TAKENOTE pueden necesitar ajuste manual. La sesión OAuth de INDEX es de lectura y reside en memoria. La edición del canal se realiza desde YouTube Studio.
+- El lanzador de Windows todavía necesita una ejecución en Windows. Los archivos grandes siguen los límites de README y el ZIP grande de DEALPACK requiere Chrome o Edge en localhost.
+
+## Siguiente tarea
+
+Guardar y recuperar automáticamente el borrador textual de DROPKIT, incluidos los BPM y la tonalidad aplicados desde KEYSCAN. Mantener el audio y los binarios fuera del almacenamiento del borrador. Validar una recarga, restauración de campos y el cambio explícito a otro beat sin mezclar fichas. Después queda la validación de Gemini, OAuth y el lanzador con el entorno real correspondiente.

@@ -1,7 +1,8 @@
-import { mkdtemp, stat, rename } from "node:fs/promises";
+import { mkdtemp, stat, rename, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encode, inputArgs, measure, probe } from "../../../lib/media-server";
+import { analysisSampleRate, analyzeMusic, minimumMusicSeconds } from "../../../lib/music-analysis";
 import { getLimits, MiB } from "../../../lib/limits";
 import { isLocalRequest, localDownload, readMultipart, removeTemp } from "../../../lib/local-files";
 
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     directory = await mkdtemp(join(tmpdir(), "signature-media-"));
     const { fields, files } = await readMultipart(request, directory, { audio: limits.audio * MiB, cover: limits.image * MiB }, 2, (limits.audio + limits.image) * MiB);
     const action = fields.get("action");
-    if (action !== "video" && action !== "stamp" && action !== "measure" && action !== "level" && action !== "prepare") {
+    if (action !== "video" && action !== "stamp" && action !== "measure" && action !== "level" && action !== "prepare" && action !== "music-info") {
       throw new Error("Operación desconocida.");
     }
     const audio = files.find(file => file.field === "audio");
@@ -79,6 +80,18 @@ export async function POST(request: Request) {
       }
       case "measure":
         return Response.json(await measure(input));
+      case "music-info": {
+        if (info.duration < minimumMusicSeconds) throw new Error("Selecciona al menos seis segundos de música.");
+        const pcm = join(directory, "music-analysis.s16le");
+        const mix = info.channels === 2 ? ["-af", "pan=mono|c0=0.55*c0+0.45*c1"] : [];
+        await encode([...audioArgs, "-vn", ...mix, "-ar", String(analysisSampleRate), "-ac", "1", "-t", String(limits.duration),
+          "-c:a", "pcm_s16le", "-f", "s16le", pcm]);
+        const bytes = await readFile(/*turbopackIgnore: true*/ pcm);
+        const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const samples = new Float32Array(Math.floor(data.byteLength / 2));
+        for (let i = 0; i < samples.length; i++) samples[i] = data.getInt16(i * 2, true) / 32768;
+        return Response.json(analyzeMusic(samples));
+      }
       case "prepare":
         output = join(directory, "voz.mp3");
         mime = "audio/mpeg";
