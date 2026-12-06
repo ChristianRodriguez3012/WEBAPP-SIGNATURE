@@ -4,8 +4,8 @@ import { geminiRequest, ProviderError, structuredFields } from "./gemini";
 
 const google = "https://generativelanguage.googleapis.com";
 
-export async function transcribe(file: File, mime: string, language: keyof typeof lyricLanguages = "auto") {
-  const upload = await geminiRequest("/upload/v1beta/files", {
+export async function transcribe(key: string, file: File, mime: string, language: keyof typeof lyricLanguages = "auto") {
+  const upload = await geminiRequest(key, "/upload/v1beta/files", {
     method: "POST",
     headers: {
       "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
@@ -24,7 +24,7 @@ export async function transcribe(file: File, mime: string, language: keyof typeo
     throw new ProviderError("Gemini no devolvió una URL de carga válida.");
   }
 
-  const uploaded = await geminiRequest(location.pathname + location.search, {
+  const uploaded = await geminiRequest(key, location.pathname + location.search, {
     method: "POST", headers: {
       "Content-Type": mime, "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize",
     }, body: file,
@@ -41,19 +41,19 @@ export async function transcribe(file: File, mime: string, language: keyof typeo
     let info = remote;
     for (let attempt = 0; info?.state === "PROCESSING" && attempt < 10; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 1500));
-      const status = await geminiRequest(path, { method: "GET" }, 5000);
+      const status = await geminiRequest(key, path, { method: "GET" }, 5000);
       info = await status.json().catch(() => null);
     }
     if (info?.state !== "ACTIVE" || typeof info.uri !== "string" || !info.uri.startsWith(google + "/")) {
       throw new ProviderError("Gemini no pudo preparar el audio. Reintenta.");
     }
-    values = await structuredFields(process.env.GEMINI_TRANSCRIPTION_MODEL || "gemini-3.8-flash", [
+    values = await structuredFields(key, process.env.GEMINI_TRANSCRIPTION_MODEL || "gemini-3.8-flash", [
       { fileData: { mimeType: mime, fileUri: info.uri } },
       { text: `Transcribe solo palabras audibles en el idioma original. Idioma esperado: ${lyricLanguages[language]}. En lyrics devuelve el texto completo. En lrc empieza cada línea con [mm:ss.xx] y, cuando puedas estimarlo a partir del audio, precede cada palabra por <mm:ss.xx>. Ejemplo: [00:10.00]<00:10.00>Hola <00:10.40>mundo. Usa tiempos absolutos desde el inicio del archivo y en orden. Si solo puedes estimar la línea, devuelve solo su marca. Indica límites en notes. Si no hay letra, deja lyrics y lrc vacíos.` },
     ], transcriptionLabels, 48000);
   } finally {
     try {
-      await geminiRequest(path, { method: "DELETE" }, 5000);
+      await geminiRequest(key, path, { method: "DELETE" }, 5000);
     } catch {
       pending = true;
     }

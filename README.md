@@ -1,6 +1,6 @@
 # SIGNATURE
 
-Music workflow tools. Ocho herramientas para preparar beats y lanzamientos desde tu equipo.
+Music workflow tools. Nueve herramientas para preparar beats y lanzamientos desde tu equipo.
 
 La interfaz usa San Francisco en Apple y también reconoce las familias locales SF Pro Text, SF Pro Display y SF Pro. En Windows usa Segoe UI cuando esas fuentes no están disponibles.
 
@@ -13,7 +13,7 @@ La interfaz usa San Francisco en Apple y también reconoce las familias locales 
 
 ## 2. Activar Gemini
 
-1. Copia `.env.example` como `.env.local`. Añade una [clave de Google AI Studio](https://aistudio.google.com/apikey) en `GEMINI_API_KEY` y reinicia SIGNATURE.
+1. Abre el icono de perfil en SIGNATURE, genera tu [clave en Google AI Studio](https://aistudio.google.com/apikey) y pégala en el perfil. Queda en memoria hasta recargar o cerrar la pestaña. En el arranque local también puedes definir `GEMINI_API_KEY` en `.env.local`. La versión alojada requiere la clave de cada usuario.
 2. Puedes cambiar los modelos de texto, imagen y transcripción por separado. La disponibilidad y cuota dependen de tu cuenta. [Ejemplos del SDK oficial](https://github.com/googleapis/js-genai)
 3. TAKENOTE pide consentimiento. Si el audio supera el límite de envío a Gemini, SIGNATURE crea un MP3 mono de 64 kb/s en tu equipo y envía esa copia. Solicita eliminar el archivo remoto al terminar. La caducidad depende de Gemini si falla el borrado.
 4. Si ya usabas `.env.local` con límites anteriores, actualiza solo esas variables con los valores del nuevo `.env.example` o quítalas para usar los valores por defecto. Conserva las claves en tu equipo.
@@ -64,3 +64,10 @@ Activa el metrónomo normal y después **Metrónomo inteligente**. La rejilla si
 Las marcas son posiciones en el archivo. Su visualización depende del editor del DAW. También se pueden exportar como CSV con tiempos en segundos y BPM por compás.
 
 **Exportar mapa MIDI** crea un SMF con eventos de tempo, compás y marcas. En el DAW, importa el MIDI con la opción de importar tempo o mapa de tempo si está disponible. El compás 1 del MIDI corresponde a la primera marca indicada en KEYSCAN. Alinea ese punto del audio con el compás 1 para conservar la relación con la rejilla.
+
+
+### CHOPPER
+
+En KEYSCAN, activa el metrónomo normal y el inteligente. Pulsa **Abrir en CHOPPER** cuando haya marcas de compás. Revisa una marca en la onda, mueve su posición si hace falta y escribe el BPM objetivo. **Preparar copia** ajusta los compases con solapamiento de muestras para mantener la altura. Escucha la misma marca en el original y en la copia antes de descargar el WAV. Se conserva la frecuencia de muestreo y el número de canales. Los WAV/FLAC enteros de hasta 24 bits mantienen su profundidad PCM.
+
+CHOPPER procesa en el navegador, con un máximo de 160 MiB de PCM flotante de entrada o salida por pista. Un ajuste extremo requiere revisar el BPM y la posición de las marcas. El procesado de una mezcla puede afectar transitorios en ajustes grandes.

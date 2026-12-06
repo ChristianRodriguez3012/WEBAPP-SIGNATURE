@@ -1,8 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
-import { apiKey, ProviderError } from "./gemini";
+import { ProviderError } from "./gemini";
 
-export async function generateCover(prompt: string, aspect: string) {
-  const ai = new GoogleGenAI({ apiKey: apiKey() });
+export async function generateCover(key: string, prompt: string, aspect: string) {
+  const ai = new GoogleGenAI({ apiKey: key });
   try {
     const interaction = await ai.interactions.create({
       model: process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1",

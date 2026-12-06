@@ -50,12 +50,18 @@ export async function durationOf(file: File) {
   }
 }
 
+// Keep the credential in this tab's memory. Send it only to the Gemini route.
+let personalGeminiKey = "";
+export function setPersonalGeminiKey(key: string) { personalGeminiKey = key; }
+
 export async function request(path: "ai" | "media" | "pack", payload: FormData | object) {
   let response: Response;
+  const headers = new Headers(payload instanceof FormData ? undefined : { "Content-Type": "application/json" });
+  if (path === "ai" && personalGeminiKey) headers.set("x-signature-gemini-key", personalGeminiKey);
   try {
-    response = await fetch("/api/" + path, payload instanceof FormData ? {
-      method: "POST", body: payload,
-    } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    response = await fetch("/api/" + path, {
+      method: "POST", headers, body: payload instanceof FormData ? payload : JSON.stringify(payload),
+    });
   } catch {
     throw new Error("Se perdió la conexión con SIGNATURE. Comprueba que el servidor siga abierto y reintenta.");
   }

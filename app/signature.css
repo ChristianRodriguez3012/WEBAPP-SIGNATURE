@@ -520,3 +520,26 @@ video{border-radius:8px;max-height:550px}
 .chopper-workspace > .keyscan-next { grid-column: 1 / -1; }
 .chopper-workspace .keyscan-wave { margin: 12px 0; }
 @media (max-width: 860px) { .chopper-workspace { grid-template-columns: minmax(0, 1fr); } }
+
+.gemini-profile-button {
+  margin-inline-start: auto;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+}
+.gemini-profile-button[data-ready="true"] { color: #a3ffcd; }
+.gemini-profile-dialog {
+  width: min(430px, calc(100vw - 28px));
+  max-height: calc(100dvh - 26px);
+  padding: 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.gemini-profile-dialog::backdrop { background: #000a; }
+.gemini-profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gemini-profile-heading h2 { margin: 0; font-size: 1.13rem; }

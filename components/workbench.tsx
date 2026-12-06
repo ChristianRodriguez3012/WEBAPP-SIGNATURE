@@ -8,6 +8,7 @@ import { AudioDock } from "./audio-dock";
 import { PlaybackContext } from "./playback-context";
 import { Takenote } from "./takenote";
 import { Keyscan, type MusicTransfer } from "./keyscan";
+import { GeminiProfile, GeminiProfileContext } from "./gemini-profile";
 import { Chopper, type ChopperInput } from "./chopper";
 import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
@@ -70,7 +71,7 @@ function ModuleMark({ module }: { module: (typeof modules)[number] }) {
   </svg>;
 }
 
-export default function Workbench({ limits, localMedia, geminiReady, youtubeReady, openIndex }: {
+export default function Workbench({ limits, localMedia, geminiReady: localGeminiReady, youtubeReady, openIndex }: {
   limits: typeof defaults; localMedia: boolean; geminiReady: boolean; youtubeReady: boolean; openIndex: boolean;
 }) {
   const [selected, setSelected] = useState<(typeof modules)[number]["id"]>(openIndex ? "index" : "takenote");
@@ -80,6 +81,10 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
   const [track, setTrack] = useState<File>();
   const [musicTransfer, setMusicTransfer] = useState<MusicTransfer>();
   const [chopper, setChopper] = useState<{ session: number; input: ChopperInput }>();
+  const [personalGemini, setPersonalGemini] = useState(false);
+  const geminiReady = personalGemini || localGeminiReady;
+  const profile = useRef<HTMLDialogElement>(null);
+  const openProfile = useCallback(() => profile.current?.showModal(), []);
   const monitor = useRef<HTMLAudioElement>(null);
   const playing = useRef<HTMLMediaElement | null>(null);
   const selectAudio = useCallback((file: File) => {
@@ -121,6 +126,7 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
   };
 
   return <PlaybackContext.Provider value={playback}>
+    <GeminiProfileContext.Provider value={openProfile}>
     <div className="shell with-audio-dock" style={{ "--accent": current.color } as CSSProperties} onPlayCapture={claimPlayback}>
     <aside className="sidebar">
       <header className="brand">
@@ -144,10 +150,18 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
           <h1>{current.name}</h1>
           <p>{current.label}</p>
         </div>
+        <button type="button" className="gemini-profile-button" onClick={openProfile} aria-label="Perfil de Gemini"
+          title="Perfil de Gemini" data-ready={geminiReady}>
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <circle cx="12" cy="7.5" r="3.2" /><path d="M4.7 20a7.3 7.3 0 0 1 14.6 0" strokeLinecap="round" />
+          </svg>
+        </button>
       </header>
       {modules.map(module => <div className="module-work" key={module.id} hidden={selected !== module.id}>{content[module.id]}</div>)}
     </main>
+    <GeminiProfile dialog={profile} personal={personalGemini} local={localGeminiReady} update={setPersonalGemini} />
     <AudioDock track={track} player={monitor} audioLimit={limits.audio} selectAudio={selectAudio} />
     </div>
+    </GeminiProfileContext.Provider>
   </PlaybackContext.Provider>;
 }

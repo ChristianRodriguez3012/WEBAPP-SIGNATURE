@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { GeminiProfileContext } from "./gemini-profile";
 import { CodeFields } from "./common";
 
 export function CoverPlaceholder({ label }: { label: string }) {
@@ -15,11 +16,10 @@ export function CoverPlaceholder({ label }: { label: string }) {
 }
 
 export function GeminiSetup() {
-  return <details className="setup-note">
-    <summary>Configurar Gemini</summary>
-    <p>Copia <code>.env.example</code> a <code>.env.local</code> y guarda la clave en <code>GEMINI_API_KEY</code>. Reinicia SIGNATURE para activarla.</p>
-    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Obtener clave en Google AI Studio ↗</a>
-  </details>;
+  const openProfile = useContext(GeminiProfileContext);
+  return <div className="setup-note">
+    <button type="button" onClick={openProfile}>Configurar clave de Gemini</button>
+  </div>;
 }
 
 export function Chips({ options, value, onSelect }: { options: string[]; value: string; onSelect: (value: string) => void }) {

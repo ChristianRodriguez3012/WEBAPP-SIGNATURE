@@ -9,14 +9,17 @@ export class ProviderError extends Error {
   constructor(message: string, public status = 502) { super(message); }
 }
 
-export function apiKey() {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) throw new ProviderError("Configura GEMINI_API_KEY en .env.local y reinicia SIGNATURE. Puedes seguir en modo manual.", 503);
+export function apiKey(personal: string | null, allowLocal: boolean) {
+  if (personal !== null) {
+    if (!/^[a-zA-Z0-9_-]{20,160}$/.test(personal)) throw new ProviderError("Revisa la clave de Google AI Studio.", 400);
+    return personal;
+  }
+  const key = allowLocal ? process.env.GEMINI_API_KEY?.trim() : undefined;
+  if (!key) throw new ProviderError("Pega tu clave de Google AI Studio en el perfil de SIGNATURE.", 503);
   return key;
 }
 
-export async function geminiRequest(path: string, init: RequestInit, timeout = 120_000) {
-  const key = apiKey();
+export async function geminiRequest(key: string, path: string, init: RequestInit, timeout = 120_000) {
   const headers = new Headers(init.headers);
   headers.set("x-goog-api-key", key);
   let response: Response;
@@ -42,9 +45,9 @@ export async function geminiRequest(path: string, init: RequestInit, timeout = 1
   return response;
 }
 
-async function generate(model: string, parts: unknown[], generationConfig: Schema) {
+async function generate(key: string, model: string, parts: unknown[], generationConfig: Schema) {
   if (!/^[a-z0-9.-]+$/i.test(model)) throw new ProviderError("Nombre de modelo inválido.");
-  const response = await geminiRequest("/v1beta/models/" + model + ":generateContent", {
+  const response = await geminiRequest(key, "/v1beta/models/" + model + ":generateContent", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ contents: [{ parts }], generationConfig }),
   });
@@ -56,8 +59,8 @@ async function generate(model: string, parts: unknown[], generationConfig: Schem
   return result.content.parts;
 }
 
-async function structured(model: string, parts: unknown[], schema: Schema): Promise<unknown> {
-  const answer = await generate(model, parts, { responseMimeType: "application/json", responseSchema: schema });
+async function structured(key: string, model: string, parts: unknown[], schema: Schema): Promise<unknown> {
+  const answer = await generate(key, model, parts, { responseMimeType: "application/json", responseSchema: schema });
   try {
     return JSON.parse(answer.filter(part => !part.thought).map(part => part.text ?? "").join(""));
   } catch {
@@ -75,14 +78,14 @@ function stringFields(value: unknown, labels: Fields, maxLength: number): Fields
   }));
 }
 
-export async function structuredFields(model: string, parts: unknown[], labels: Fields, maxLength = 12000) {
-  const fields = await structured(model, parts, {
+export async function structuredFields(key: string, model: string, parts: unknown[], labels: Fields, maxLength = 12000) {
+  const fields = await structured(key, model, parts, {
     type: "OBJECT", properties: Object.fromEntries(Object.keys(labels).map(key => [key, { type: "STRING" }])),
     required: Object.keys(labels),
   });
   return stringFields(fields, labels, maxLength);
 }
 
-export function generateFields(prompt: string, labels: Fields) {
-  return structuredFields(process.env.GEMINI_TEXT_MODEL || "gemini-3.8-flash", [{ text: prompt }], labels);
+export function generateFields(key: string, prompt: string, labels: Fields) {
+  return structuredFields(key, process.env.GEMINI_TEXT_MODEL || "gemini-3.8-flash", [{ text: prompt }], labels);
 }

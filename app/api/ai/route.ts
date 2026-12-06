@@ -5,6 +5,7 @@ import { extractName, metadataLabels, sleeveLabels, youtubeLabels } from "../../
 import { getLimits, MiB } from "../../../lib/limits";
 import { transcribe } from "../../../lib/transcription";
 import { transcriptionMime } from "../../../lib/transcription-input";
+import { isLocalHost } from "../../../lib/local-files";
 import { isSameOrigin } from "../../../lib/request-origin";
 
 export async function POST(request: Request) {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
     const max = multipart ? limits.transcription * MiB + 65536 : 65536;
     const length = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(length) || length <= 0 || length > max) return Response.json({ error: "Solicitud vacía o demasiado grande." }, { status: 413 });
-    apiKey();
+    const key = apiKey(request.headers.get("x-signature-gemini-key"), isLocalHost(request));
     if (multipart) {
       const form = await request.formData();
       const audio = form.get("audio");
@@ -26,14 +27,14 @@ export async function POST(request: Request) {
       const mime = await transcriptionMime(audio, limits.duration);
       const selected = form.get("language");
       const language = typeof selected === "string" && Object.hasOwn(lyricLanguages, selected) ? selected as keyof typeof lyricLanguages : "auto";
-      return Response.json(await transcribe(audio, mime, language));
+      return Response.json(await transcribe(key, audio, mime, language));
     }
 
     const { action, text, aspect } = await request.json();
     if (typeof text !== "string" || !text.trim() || text.length > 12000) {
       return Response.json({ error: "Introduce un texto válido de hasta 12 000 caracteres." }, { status: 400 });
     }
-    if (action === "image") return await generateCover(text, aspect);
+    if (action === "image") return await generateCover(key, text, aspect);
     const options = {
       youtube: [youtubeLabels, "Escribe metadatos de YouTube, tags separados por comas y hashtags. No agregues artistas, BPM, tonalidades, años ni términos de licencia sin evidencia."],
       sleeve: [sleeveLabels, "Propón una dirección de arte original, género y atmósfera. Marca inferencias cuando corresponda. Cuando el brief pide un retrato híbrido, describe un personaje original con rasgos estilizados inspirados en las referencias. Evita retratos literales, logotipos y portadas copiadas."],
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
     } as const;
     if (typeof action !== "string" || !Object.hasOwn(options, action)) return Response.json({ error: "Acción inválida." }, { status: 400 });
     const [labels, guidance] = options[action as keyof typeof options];
-    const result = await generateFields(guidance + "\nDatos del usuario: " + JSON.stringify(text), labels);
+    const result = await generateFields(key, guidance + "\nDatos del usuario: " + JSON.stringify(text), labels);
     if (action === "reviewBeat") {
       const input = JSON.parse(text);
       result.bpm = typeof input?.bpm === "string" ? input.bpm : "";
