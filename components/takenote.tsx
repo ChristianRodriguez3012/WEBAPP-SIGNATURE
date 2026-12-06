@@ -6,6 +6,7 @@ import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
 import { formatMark, lyricLanguages, parseLyrics } from "../lib/lyrics";
 import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import { TakenoteTimeline, type TimeRange } from "./takenote-timeline";
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
@@ -24,8 +25,9 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [source, setSource] = useState<DraftAudio>();
   const [draftReady, setDraftReady] = useState(false);
   const [draftStatus, setDraftStatus] = useState("");
-  const [mode, setMode] = useState<"lyrics" | "edit" | "notes">("lyrics");
+  const [mode, setMode] = useState<"lyrics" | "edit" | "notes" | "timeline">("lyrics");
   const [time, setTime] = useState(0);
+  const [loop, setLoop] = useState<TimeRange>();
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
   const [reference, setReference] = useState("");
@@ -88,13 +90,14 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     function track(now: number) {
       if (player.current && now - last >= 33) {
         last = now;
+        if (loop && player.current.currentTime >= loop.end) player.current.currentTime = loop.start;
         setTime(player.current.currentTime);
       }
       animation = requestAnimationFrame(track);
     }
     animation = requestAnimationFrame(track);
     return () => cancelAnimationFrame(animation);
-  }, [playing]);
+  }, [playing, loop]);
 
   useEffect(() => {
     try {
@@ -143,6 +146,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       setReview("");
     }
     setTime(0);
+    setLoop(undefined);
     setPlaying(false);
   }
 
@@ -210,7 +214,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     <section className="panel lyric-room" aria-label="Letra sincronizada">
       <header className="lyric-toolbar">
         <div className="segmented" aria-label="Vista de la letra">
-          {([["lyrics", "Reproductor"], ["edit", "Editar letra"], ["notes", "Observaciones"]] as const).map(([key, label]) =>
+          {([["lyrics", "Reproductor"], ["edit", "Editar letra"], ["timeline", "Timeline"], ["notes", "Observaciones"]] as const).map(([key, label]) =>
             <button key={key} type="button" aria-pressed={mode === key} onClick={() => { playback?.pauseMonitor(); setMode(key); }}>{label}</button>)}
         </div>
         <button className="quiet" disabled={!values.lyrics.trim() && !values.lrc.trim()} onClick={async () => {
@@ -223,7 +227,13 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
-      {mode !== "notes" && <div className="lyric-stage" ref={stage}>
+      {mode === "timeline" && <TakenoteTimeline audio={audio} duration={duration} time={time} lrc={values.lrc}
+        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc })} seek={seconds => {
+          playback?.pauseMonitor();
+          if (player.current) player.current.currentTime = Math.min(duration, seconds);
+          setTime(seconds);
+        }} />}
+      {(mode === "lyrics" || mode === "edit") && <div className="lyric-stage" ref={stage}>
         {lines.length ? lines.map((line, index) => {
           const current = index === active;
           return <button key={index} ref={current ? activeRef : undefined}
