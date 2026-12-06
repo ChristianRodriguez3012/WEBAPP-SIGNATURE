@@ -148,3 +148,22 @@ test("surfaces the other profile's winner when tonal profiles disagree", () => {
   assert.equal(keyTag(result.alternateKey), "F# major");
   assert.equal(result.key.stability, "orientativa");
 });
+
+test("weighs four-beat accents alongside a competing 92 BPM pulse", () => {
+  const samples = Float32Array.from({ length: rate * 22 }, (_, i) => {
+    const time = i / rate;
+    const period = 60 / 138;
+    const beat = time % period;
+    const other = (time + 0.12) % (60 / 92);
+    const accent = Math.floor(time / period) % 4 === 0 ? 2 : 1;
+    return accent * 0.25 * Math.sin(beat * 420) * Math.exp(-beat * 65) +
+      0.2 * Math.sin(other * 920) * Math.exp(-other * 65);
+  });
+  const { tempo } = analyzeMusic(samples);
+  const [first, second] = tempo.evidence;
+  assert.ok(Math.abs(first.bpm - 138) < 0.5);
+  assert.ok(Math.abs(second.bpm - 92) < 0.5);
+  assert.ok(first.bars > second.bars);
+  assert.ok(first.score > second.score);
+  assert.equal(first.score, 0.58 * first.attacks + 0.17 * first.drums + 0.10 * first.bars + 0.15 * first.segments);
+});

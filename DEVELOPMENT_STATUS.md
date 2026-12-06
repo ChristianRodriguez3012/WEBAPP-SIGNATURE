@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- El BPM usa cuatro señales ponderadas: ataques 58 %, graves y medios 17 %, acentos de cuatro tiempos 10 % y acuerdo de fragmentos 15 %. El informe muestra los puntos por señal. La prueba sintética 92/138 BPM verifica que ambas rejillas aparezcan y que los acentos favorezcan 138. Queda calibrar los pesos con música real.
+
 - Si los perfiles tonales discrepan, KEYSCAN marca el veredicto como orientativo y permite escoger los candidatos de cada método. Una regresión sintética comprueba que Fa♯ mayor se conserve como alternativa frente a La♭ menor. El MP3 de Fashion Mood sigue sin estar disponible para una comprobación local.
 
 - El informe tonal muestra los perfiles Krumhansl–Kessler y Temperley, la comparación por fragmentos y la nota grave dominante. Separa el candidato más repetido del veredicto ponderado. La suite de 11 pruebas cubre el desglose y el veredicto sobre una progresión sintética de fa sostenido mayor.

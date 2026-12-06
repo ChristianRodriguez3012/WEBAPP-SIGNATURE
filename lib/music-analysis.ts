@@ -20,7 +20,7 @@ const temperley = {
 export type MusicalKey = { root: number; mode: keyof typeof profiles };
 type Stability = "clara" | "orientativa";
 export type MusicAnalysis = {
-  tempo: { bpm: number; stability: Stability; alternateBpm?: number; varies?: boolean } | null;
+  tempo: { bpm: number; stability: Stability; alternateBpm?: number; varies?: boolean; evidence?: TempoEvidence[] } | null;
   key: (MusicalKey & { stability: Stability }) | null;
   alternateKey: MusicalKey | null;
   keyVaries?: boolean;
@@ -124,7 +124,13 @@ function sampleRegions(samples: Float32Array): Float32Array[] {
   return [samples.subarray(0, window), samples.subarray(middle, middle + window), samples.subarray(-window)];
 }
 
-type Pulse = { values: Float64Array; attacks: number };
+export const tempoWeights = { attacks: 0.58, drums: 0.17, bars: 0.10, segments: 0.15 } as const;
+
+type TempoEvidence = {
+  bpm: number; attacks: number; drums: number; bars: number; segments: number; score: number;
+};
+
+type Pulse = { values: Float64Array; kick: Float64Array; snare: Float64Array; attacks: number };
 
 function onsetEnvelope(region: Float32Array, spectrum: Spectrum, hop: number): Pulse {
   let samplePeak = 0;
@@ -136,6 +142,8 @@ function onsetEnvelope(region: Float32Array, spectrum: Spectrum, hop: number): P
   const edges = [45, 170, 600, 2000, 5100].map(hz => Math.ceil(hz * size / analysisSampleRate));
   const weights = [1.8, 1.15, 1, 0.75];
   const envelope = new Float64Array(Math.floor((region.length - size) / hop) + 1);
+  const kick = new Float64Array(envelope.length);
+  const snare = new Float64Array(envelope.length);
   let peak = 0;
   let averageLevel = 0;
   for (let i = 0; i < envelope.length; i++) {
@@ -151,7 +159,10 @@ function onsetEnvelope(region: Float32Array, spectrum: Spectrum, hop: number): P
         previous[bin] = value;
       }
       const width = edges[band + 1] - edges[band];
-      flux += weights[band] * rise / width;
+      const bandFlux = rise / width;
+      flux += weights[band] * bandFlux;
+      if (i > 1 && band === 0) kick[i] = bandFlux;
+      if (i > 1 && (band === 1 || band === 2)) snare[i] += bandFlux;
       averageLevel += weights[band] * level / width;
     }
     if (i > 1) {
@@ -161,7 +172,7 @@ function onsetEnvelope(region: Float32Array, spectrum: Spectrum, hop: number): P
   }
   averageLevel /= envelope.length;
   // A steady tone can produce small, periodic FFT ripples without any audible attacks.
-  if (peak < 0.015 * averageLevel) return { values: envelope, attacks: 0 };
+  if (peak < 0.015 * averageLevel) return { values: envelope, kick, snare, attacks: 0 };
   const mean = envelope.reduce((sum, value) => sum + value, 0) / envelope.length;
   let attacks = 0;
   let lastAttack = -100;
@@ -172,7 +183,27 @@ function onsetEnvelope(region: Float32Array, spectrum: Spectrum, hop: number): P
       lastAttack = i;
     }
   }
-  return { values: envelope.map(value => Math.max(0, value - gate)), attacks };
+  function gateBand(values: Float64Array) {
+    const threshold = 1.6 * values.reduce((sum, value) => sum + value, 0) / values.length;
+    return values.map(value => Math.max(0, value - threshold));
+  }
+  return { values: envelope.map(value => Math.max(0, value - gate)), kick: gateBand(kick), snare: gateBand(snare), attacks };
+}
+
+// Phase concentration measures whether attacks align to a repeated grid regardless of its starting offset.
+function gridSupport(values: Float64Array, period: number) {
+  const step = 2 * Math.PI / period;
+  const cos = Math.cos(step), sin = Math.sin(step);
+  let phaseX = 1, phaseY = 0, x = 0, y = 0, total = 0;
+  for (const value of values) {
+    x += value * phaseX;
+    y += value * phaseY;
+    total += value;
+    const nextX = phaseX * cos - phaseY * sin;
+    phaseY = phaseY * cos + phaseX * sin;
+    phaseX = nextX;
+  }
+  return total > 0 ? Math.hypot(x, y) / total : 0;
 }
 
 function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
@@ -252,7 +283,7 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
   }
   const consistentPulse = localCorrelations.every(segment =>
     Math.max(segment[bestLag - 1], segment[bestLag], segment[bestLag + 1]) >= 0.2);
-  const bpm = refine(bestLag);
+
   // If the shared pulse is absent from a section, look for a repeat confined to it.
   if (!consistentPulse && !alternative) {
     for (const segment of localCorrelations) {
@@ -273,11 +304,51 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
       }
     }
   }
+  function evidence(lag: number, curve = correlations): TempoEvidence {
+    const bpm = refine(lag, curve);
+    const period = rate * 60 / bpm;
+    let drums = 0, bars = 0;
+    for (const pulse of pulses) {
+      const kick = gridSupport(pulse.kick, period);
+      const snare = gridSupport(pulse.snare, period);
+      drums += 0.6 * kick + 0.4 * snare;
+      // A four-beat accent must beat its eight-beat alias. A straight click track adds no bar evidence.
+      const bar = gridSupport(pulse.values, 4 * period);
+      const longer = gridSupport(pulse.values, 8 * period);
+      if (pulse.values.length >= 12 * period) bars += Math.max(0, bar - longer);
+    }
+    drums /= pulses.length;
+    bars /= pulses.length;
+    const attacks = Math.min(1, correlations[lag]);
+    const segments = localCorrelations.filter(segment =>
+      Math.max(segment[lag - 1], segment[lag], segment[lag + 1]) >= 0.2).length / pulses.length;
+    return { bpm, attacks, drums, bars, segments,
+      score: tempoWeights.attacks * attacks + tempoWeights.drums * drums + tempoWeights.bars * bars + tempoWeights.segments * segments };
+  }
+  const primary = evidence(bestLag);
+  const other = alternative ? evidence(resolveHalfTime(alternative, alternativeCurve), alternativeCurve) : undefined;
+  const options = [primary];
+  if (other && Math.abs(other.bpm - primary.bpm) > 1) options.push(other);
+  // Evaluate 3:2 candidates with a real onset peak, even when cross-band repetition alone rejected them.
+  for (const ratio of [2 / 3, 3 / 2]) {
+    const expected = Math.round(bestLag * ratio);
+    const lags = [expected - 1, expected, expected + 1].filter(lag => lag >= shortLag && lag <= longLag);
+    const lag = lags.sort((left, right) => correlations[right] - correlations[left])[0];
+    if (!lag || correlations[lag] < 0.12 ||
+        correlations[lag] < Math.max(correlations[lag - 1], correlations[lag + 1])) continue;
+    const candidate = evidence(lag);
+    if (candidate.drums < 0.25 || candidate.score < primary.score * 0.72 ||
+        options.some(option => Math.abs(option.bpm - candidate.bpm) < 2)) continue;
+    options.push(candidate);
+  }
+  options.sort((left, right) => right.score - left.score);
+  const [winner, runnerUp] = options;
   return {
-    bpm,
-    stability: center >= 0.4 && !alternative && consistentPulse ? "clara" : "orientativa",
-    ...(alternative && { alternateBpm: refine(resolveHalfTime(alternative, alternativeCurve), alternativeCurve) }),
-    ...(!consistentPulse && { varies: true }),
+    bpm: winner.bpm,
+    stability: winner.attacks >= 0.4 && !runnerUp && winner.segments === 1 ? "clara" : "orientativa",
+    ...(runnerUp && { alternateBpm: runnerUp.bpm }),
+    ...(winner.segments < 1 && { varies: true }),
+    evidence: options,
   };
 }
 

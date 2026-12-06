@@ -6,7 +6,7 @@ import { extractName } from "../lib/fields";
 import { media } from "../lib/client-media";
 import { MiB, type defaults } from "../lib/limits";
 import {
-  browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag,
+  browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag, tempoWeights,
   type MusicAnalysis, type MusicalKey,
 } from "../lib/music-analysis";
 import { Field, FilePicker, Panel, Status, useJob } from "./common";
@@ -144,8 +144,9 @@ export function Keyscan({ limits, localMedia, send }: {
             ["Mitad", Math.round(detectedTempo.bpm * 5) / 10],
             ["Detectado", detectedTempo.bpm],
             ["Doble", Math.round(detectedTempo.bpm * 20) / 10],
-            ...(detectedTempo.alternateBpm ? [["Otro pulso", detectedTempo.alternateBpm]] as const : []),
-          ] as const).map(([label, value]) => <button key={label} type="button" aria-pressed={value === estimatedBpm}
+            ...(detectedTempo.evidence?.slice(1).map(candidate => ["Otro pulso", candidate.bpm] as const) ??
+              (detectedTempo.alternateBpm ? [["Otro pulso", detectedTempo.alternateBpm]] as const : [])),
+          ] as const).map(([label, value]) => <button key={label + value} type="button" aria-pressed={value === estimatedBpm}
             onClick={() => { setSelectedBpm(value); setCopyFeedback(""); }}>{label} · {value}</button>)}
         </div>}
         {!correction && distinctCandidates.length > 1 && <div className="actions keyscan-options" role="group" aria-label="Seleccionar tonalidad">
@@ -176,6 +177,23 @@ export function Keyscan({ limits, localMedia, send }: {
         {correction && result && <div className="actions">
           <button type="button" onClick={() => { setCorrection(undefined); setSelectedKey(undefined); setCopyFeedback(""); }}>Volver al análisis de audio</button>
         </div>}
+        {detectedTempo?.evidence && <details className="disclosure keyscan-methods">
+          <summary>Ver cómo se calculó el BPM</summary>
+          <p>Los puntos miden el apoyo de cada señal. La rejilla de cuatro tiempos aporta cuando hay acentos repetidos.</p>
+          {detectedTempo.evidence.map(candidate => <div key={candidate.bpm}>
+            <h3>{candidate.bpm} BPM · {Math.round(candidate.score * 100)} puntos</h3>
+            <dl>
+              {([
+                ["Repetición de ataques", "attacks"],
+                ["Graves y medios (kick/caja)", "drums"],
+                ["Acentos de cuatro tiempos", "bars"],
+                ["Acuerdo entre fragmentos", "segments"],
+              ] as const).map(([label, method]) => <div key={method}>
+                <dt>{label}</dt><dd>{(candidate[method] * tempoWeights[method] * 100).toFixed(1)} de {Math.round(tempoWeights[method] * 100)} pts</dd>
+              </div>)}
+            </dl>
+          </div>)}
+        </details>}
         {result?.tempo?.varies && <p>El pulso detectado no se repite con la misma claridad en todos los fragmentos.</p>}
         {result?.keyVaries && <p>Distintas partes del audio apuntan a tonalidades diferentes.</p>}
         {tempo === null && !key && <p>Prueba con un fragmento que tenga percusión o una progresión armónica más definida.</p>}
