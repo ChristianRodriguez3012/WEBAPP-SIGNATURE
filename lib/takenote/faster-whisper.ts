@@ -9,7 +9,7 @@ const run = promisify(execFile);
 export const fasterWhisper: TranscriptionProvider = {
   async recognize({ audio, language, trackId, signal }) {
     const root = process.cwd();
-    const model = resolve(process.env.TAKENOTE_WHISPER_MODEL || join(root, "models", "faster-whisper-small"));
+    const model = resolve(/*turbopackIgnore: true*/ process.env.TAKENOTE_WHISPER_MODEL || join(root, "models", "faster-whisper-small"));
     const python = process.env.TAKENOTE_PYTHON || (process.platform === "win32"
       ? join(root, ".venv-takenote", "Scripts", "python.exe")
       : join(root, ".venv-takenote", "bin", "python"));
