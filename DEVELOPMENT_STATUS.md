@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- KEYSCAN separa archivo, escucha y resultado en escritorio y los ordena en una columna en móvil. Chromium verificó el indicador de paso, la onda real de un MP3, los acentos sincronizados, la búsqueda por tiempo, los faders y el envío a DROPKIT.
+
 - KEYSCAN reúne carga, resultados y escucha en un solo panel. Chromium a 390 px verificó el panel único, los informes plegados, el metrónomo con MP3, los faders y la transferencia a DROPKIT.
 
 - El metrónomo propone los pulsos detectados y relaciones métricas, respeta el silencio inicial y tiene ganancias independientes para beat y clic. La suite de 14 pruebas incluye una regresión con 370 ms de silencio delante del mismo beat.

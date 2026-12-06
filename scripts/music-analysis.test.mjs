@@ -179,4 +179,7 @@ test("keeps the tempo and shifts its grid past leading silence", () => {
   assert.ok(Math.abs(delayed.tempo.bpm - plain.tempo.bpm) < 0.5);
   assert.ok(delayed.tempo.evidence[0].offset >= delayed.audioStart);
   assert.ok(Math.abs(delayed.tempo.evidence[0].offset - plain.tempo.evidence[0].offset - 0.37) < 0.06);
+  const silentBuckets = Math.floor(0.34 / delayed.waveform.step);
+  assert.ok(delayed.waveform.peaks.slice(0, silentBuckets).every(peak => peak === 0));
+  assert.ok(delayed.waveform.peaks.slice(silentBuckets).some(peak => peak > 0));
 });

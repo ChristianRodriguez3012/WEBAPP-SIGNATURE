@@ -9,8 +9,9 @@ import {
   browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag, tempoWeights,
   type MusicAnalysis, type MusicalKey,
 } from "../lib/music-analysis";
+import { KeyscanIcon } from "./keyscan-icons";
 import { KeyscanMetronome, type TempoTrial } from "./keyscan-metronome";
-import { Field, FilePicker, Panel, Status, useJob } from "./common";
+import { Field, FilePicker, Status, useJob } from "./common";
 
 export type MusicTransfer = { file: File; bpm: string; key: string; source?: string };
 
@@ -120,7 +121,14 @@ export function Keyscan({ limits, localMedia, send }: {
   }
 
   return <div className="keyscan-layout">
-    <Panel title="Analizar un beat">
+    <p className="keyscan-next" aria-live="polite"><KeyscanIcon name="scan" />
+      {job.busy ? "Buscando pulso y tonalidad…" : !track ? "Para empezar, carga un WAV o MP3." :
+        !result ? "Ahora pulsa Analizar para obtener el BPM y la tonalidad." :
+          correction?.source === "Elegido con metrónomo" ? "BPM elegido. Puedes copiarlo o llevarlo a DROPKIT." :
+          detectedTempo ? "Reproduce el audio y activa el metrónomo para comprobar el tempo." :
+            "Revisa el resultado. Puedes volver a analizar o probar otro fragmento."}</p>
+    <section className="keyscan-source" aria-label="Archivo de audio">
+      <h2>Audio</h2>
       <div className="keyscan-upload">
         <FilePicker label="Audio para KEYSCAN" kind="audio" file={track?.file} disabled={job.busy}
           limit={localMedia ? limits.audio : Math.min(limits.audio, browserMusicLimits.mib)}
@@ -136,14 +144,19 @@ export function Keyscan({ limits, localMedia, send }: {
             setCopyFeedback("");
           }} />
         <div className="keyscan-upload-action">
-          <button type="button" className="primary" disabled={!track || job.busy}
-            onClick={() => job.run("Buscando pulso y tonalidad…", analyze)}>Analizar audio</button>
+          <button type="button" className="primary keyscan-icon-label" aria-label="Analizar audio" disabled={!track || job.busy}
+            onClick={() => job.run("Buscando pulso y tonalidad…", analyze)}><KeyscanIcon name="scan" /> Analizar</button>
         </div>
         {!localMedia && <small>Para audios más largos o pesados, usa SIGNATURE en tu PC.</small>}
 
       </div>
       <Status {...job} />
+    </section>
+    {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
+      file={track.file} bpm={tempo} trials={trials} audioStart={result?.audioStart ?? 0} waveform={result?.waveform}
+      confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
       {hasDetails && <section className="keyscan-output" aria-label="BPM y tonalidad">
+        <h2>Resultado</h2>
         <dl className="keyscan-results">
           <div>
             <dt>Tempo</dt>
@@ -160,16 +173,13 @@ export function Keyscan({ limits, localMedia, send }: {
         {result?.keyVaries && <p>Distintas partes del audio apuntan a tonalidades diferentes.</p>}
         {tempo === null && !key && <p>Prueba con un fragmento que tenga percusión o una progresión armónica más definida.</p>}
         <div className="actions keyscan-output-actions">
-          <button type="button" disabled={tempo === null} onClick={() => copy(String(tempo))}>Copiar BPM</button>
-          <button type="button" disabled={!key} onClick={() => key && copy(keyTag(key))}>Copiar tonalidad</button>
-          <button type="button" className="primary" disabled={!track || (tempo === null && !key)}
-            onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "", source: [...new Set([bpmSource, keySource].filter(Boolean))].join(" · ") || undefined })}>Llevar a DROPKIT</button>
+          <button type="button" className="keyscan-icon" aria-label="Copiar BPM" title="Copiar BPM" disabled={tempo === null} onClick={() => copy(String(tempo))}><KeyscanIcon name="copy" /><span>BPM</span></button>
+          <button type="button" className="keyscan-icon" aria-label="Copiar tonalidad" title="Copiar tonalidad" disabled={!key} onClick={() => key && copy(keyTag(key))}><KeyscanIcon name="copy" /><span>Key</span></button>
+          <button type="button" className="keyscan-icon-label" disabled={!track || (tempo === null && !key)}
+            onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "", source: [...new Set([bpmSource, keySource].filter(Boolean))].join(" · ") || undefined })}><KeyscanIcon name="send" /> Llevar a DROPKIT</button>
         </div>
         {copyFeedback && <p role="status">{copyFeedback}</p>}
       </section>}
-        {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
-          file={track.file} bpm={tempo} trials={trials} audioStart={result?.audioStart ?? 0}
-          confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
       {hasDetails && <details className="disclosure keyscan-secondary">
         <summary>Ajustar resultado</summary>
         {!correction && detectedTempo && <div className="actions keyscan-options" role="group" aria-label="Interpretación del tempo">
@@ -274,6 +284,5 @@ export function Keyscan({ limits, localMedia, send }: {
         </div>
       </details> : null}
       </details>}
-    </Panel>
   </div>;
 }

@@ -29,6 +29,7 @@ export type MusicAnalysis = {
   chroma: number[];
   secondsAnalyzed: number;
   audioStart?: number;
+  waveform?: { peaks: number[]; step: number };
 };
 
 export function parseKeyTag(value: string): MusicalKey | null {
@@ -529,6 +530,20 @@ function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "altern
   };
 }
 
+function waveformPeaks(samples: Float32Array) {
+  const width = Math.round(analysisSampleRate / 48);
+  const peaks: number[] = [];
+  let maximum = 0;
+  for (let start = 0; start < samples.length; start += width) {
+    let peak = 0;
+    for (let i = start; i < Math.min(start + width, samples.length); i++) peak = Math.max(peak, Math.abs(samples[i]));
+    peaks.push(peak);
+    maximum = Math.max(maximum, peak);
+  }
+  const scale = maximum > 0 ? 255 / maximum : 0;
+  return { peaks: peaks.map(peak => Math.round(peak * scale)), step: width / analysisSampleRate };
+}
+
 export function analyzeMusic(samples: Float32Array): MusicAnalysis {
   if (samples.length < analysisSampleRate * minimumMusicSeconds) {
     throw new Error("Selecciona al menos seis segundos de música.");
@@ -542,5 +557,5 @@ export function analyzeMusic(samples: Float32Array): MusicAnalysis {
     // Treat a phase just before the first audible attack as the same onset, not as a later bar.
     if (candidate.offset != null) candidate.offset += audioStart;
   }
-  return { tempo, ...detectKey(regions), secondsAnalyzed, audioStart };
+  return { tempo, ...detectKey(regions), secondsAnalyzed, audioStart, waveform: waveformPeaks(samples) };
 }

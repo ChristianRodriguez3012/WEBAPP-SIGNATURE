@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { MusicAnalysis } from "../lib/music-analysis";
+import { KeyscanIcon } from "./keyscan-icons";
+import { KeyscanWaveform } from "./keyscan-waveform";
 import { Field, useBlobUrl } from "./common";
 
 export type TempoTrial = { bpm: number; label: string; start?: number };
 
-export function KeyscanMetronome({ file, trials, bpm, audioStart, confirm }: {
-  file: File; trials: TempoTrial[]; bpm: number | null; audioStart: number; confirm: (value: number) => void;
+export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, confirm }: {
+  file: File; trials: TempoTrial[]; bpm: number | null; audioStart: number; waveform?: MusicAnalysis["waveform"]; confirm: (value: number) => void;
 }) {
   const url = useBlobUrl(file);
   const player = useRef<HTMLAudioElement>(null);
@@ -19,6 +22,8 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, confirm }: {
   const [trialBpm, setTrialBpm] = useState<number>();
   const [marker, setMarker] = useState<number>();
   const [meter, setMeter] = useState(4);
+  const [position, setPosition] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [message, setMessage] = useState("");
   const trial = trials.find(option => option.bpm === trialBpm) ??
@@ -121,23 +126,67 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, confirm }: {
     }
   }
 
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => { if (player.current) setPosition(player.current.currentTime); }, 24);
+    return () => window.clearInterval(timer);
+  }, [playing]);
+
+  function seek(seconds: number) {
+    if (!player.current || !duration) return;
+    const next = Math.max(0, Math.min(duration, seconds));
+    player.current.currentTime = next;
+    setPosition(next);
+  }
+
+  async function togglePlay() {
+    const media = player.current;
+    if (!media) return;
+    if (!media.paused) { media.pause(); return; }
+    try {
+      await media.play();
+      setMessage("");
+    } catch {
+      setMessage("No se pudo reproducir el audio.");
+    }
+  }
+
+  function clock(seconds: number) {
+    const whole = Math.floor(seconds);
+    return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+  }
+
   const bars = tempo && duration && Number.isFinite(duration) ? Math.max(0, duration - start) * tempo / (60 * meter) : null;
-  return <details className="disclosure keyscan-metronome" onToggle={event => { if (!event.currentTarget.open) player.current?.pause(); }}>
-    <summary>Comprobar tempo con metrónomo</summary>
-    <div className="row">
+  return <section className="keyscan-metronome" aria-label="Escucha y metrónomo">
+    <header className="keyscan-studio-heading">
+      <h2>Escucha</h2>
+      <span>{clock(position)} / {clock(duration)}</span>
+    </header>
+    <KeyscanWaveform waveform={waveform} position={position} duration={duration} bpm={tempo}
+      start={start} audioStart={audioStart} meter={meter} active={enabled && playing} seek={seek} />
+    <audio ref={player} src={url} className="keyscan-audio-engine" aria-hidden="true" preload="metadata" aria-label="Audio para comprobar el tempo"
+      onLoadedMetadata={event => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+      onPlaying={() => setPlaying(true)}
+      onWaiting={() => setPlaying(false)}
+      onPause={event => { setPlaying(false); setPosition(event.currentTarget.currentTime); }}
+      onEnded={event => { setPlaying(false); setPosition(event.currentTarget.currentTime); }}
+      onSeeked={event => setPosition(event.currentTarget.currentTime)} />
+    <input className="keyscan-seek" aria-label="Posición del audio" type="range" min={0} max={duration || 1}
+      step={0.01} value={position} disabled={!duration} onChange={event => seek(Number(event.target.value))} />
+    <div className="keyscan-transport">
+      <button type="button" className="keyscan-icon primary" aria-label={playing ? "Pausar audio" : "Reproducir audio"}
+        title={playing ? "Pausar audio" : "Reproducir audio"} disabled={!url} onClick={() => void togglePlay()}>
+        <KeyscanIcon name={playing ? "pause" : "play"} />
+      </button>
+      <button type="button" className="keyscan-icon keyscan-click-toggle" aria-label="Metrónomo" title="Metrónomo"
+        aria-pressed={enabled} disabled={!tempo && !enabled} onClick={() => void toggle()}><KeyscanIcon name="metronome" /></button>
       <Field label="Tempo sugerido"><select value={tempo ?? ""} disabled={!trials.length}
         onChange={event => { setTrialBpm(Number(event.target.value)); setMarker(undefined); }}>
-        {!trials.length && <option value="">Analiza el audio para ver sugerencias</option>}
+        {!trials.length && <option value="">Analiza para ver el tempo</option>}
         {trials.map(option => <option key={option.bpm} value={option.bpm}>{option.bpm} BPM · {option.label}</option>)}
       </select></Field>
-    </div>
-    <audio ref={player} src={url} controls preload="metadata" aria-label="Audio para comprobar el tempo"
-      onLoadedMetadata={event => setDuration(event.currentTarget.duration)} />
-    <div className="actions">
-      <button type="button" aria-pressed={enabled} disabled={!tempo && !enabled} onClick={() => void toggle()}>
-        Metrónomo {enabled ? "activado" : "apagado"}
-      </button>
-      <button type="button" disabled={!tempo} onClick={() => { if (tempo) confirm(tempo); }}>Usar este BPM</button>
+      <button type="button" className="keyscan-icon" aria-label="Usar este BPM" title="Usar este BPM"
+        disabled={!tempo} onClick={() => { if (tempo) confirm(tempo); }}><KeyscanIcon name="check" /></button>
     </div>
     <div className="keyscan-faders">
       <Field label={"Volumen beat · " + trackVolume + "%"}><input type="range" min={0} max={100} value={trackVolume}
@@ -161,5 +210,5 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, confirm }: {
     {audioStart >= 0.02 && <small>Entrada audible a {audioStart.toFixed(3)} s.</small>}
     </details>
     {message && <p role="alert">{message}</p>}
-  </details>;
+  </section>;
 }
