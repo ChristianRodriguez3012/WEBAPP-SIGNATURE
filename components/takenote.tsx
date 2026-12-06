@@ -11,6 +11,7 @@ import { TakenoteStemAudio } from "./takenote-stem-audio";
 import { TakenoteTimeline, type TimeRange } from "./takenote-timeline";
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
+import { coverHue } from "../lib/takenote/cover-color";
 import { confidenceBand, confidenceBands, type ConfidenceBand } from "../lib/takenote/confidence";
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
 import { lyricHistory, lyricHistoryReducer } from "../lib/takenote/history";
@@ -63,6 +64,23 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const audioUrl = useBlobUrl(master?.file);
   const facts = metadata?.file === audio ? metadata : undefined;
   const coverUrl = useBlobUrl(facts?.cover);
+  const [coverColor, setCoverColor] = useState<{ url: string; hue: number }>();
+  useEffect(() => {
+    if (!coverUrl) return;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 24;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.drawImage(image, 0, 0, 24, 24);
+      const hue = coverHue(context.getImageData(0, 0, 24, 24).data);
+      if (hue !== undefined) setCoverColor({ url: coverUrl, hue });
+    };
+    image.src = coverUrl;
+    return () => { image.onload = null; };
+  }, [coverUrl]);
+
   const name = source ? basename(source.name) : "letra";
 
   useEffect(() => {
@@ -349,7 +367,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   }
 
   return <div className="takenote-layout" data-live={immersive || undefined} data-cover={!!coverUrl || undefined}
-    style={coverUrl ? { "--takenote-cover": `url("${coverUrl}")` } as CSSProperties : undefined}>
+    style={coverUrl ? {
+      "--takenote-cover": `url("${coverUrl}")`,
+      "--takenote-accent": coverColor?.url === coverUrl ? `hsl(${coverColor.hue} 72% 77%)` : undefined,
+    } as CSSProperties : undefined}>
     <div className="stack">
         {audio && mode === "lyrics" && <div className="takenote-track">
           {coverUrl && <div className="takenote-artwork" role="img" aria-label="Portada de la canción" />}

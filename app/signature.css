@@ -640,3 +640,17 @@ video{border-radius:8px;max-height:550px}
   .takenote-layout[data-live] .takenote-artwork { width: min(52vw, 220px); }
   .takenote-layout[data-live] .lyric-stage { height: clamp(310px, 52vh, 480px); }
 }
+.takenote-layout { --takenote-accent: #eaf0f4; }
+.takenote-layout .lyric-toolbar .segmented button[aria-pressed="true"],
+.takenote-layout .takenote-confidence[aria-pressed="true"] {
+  border-color: var(--takenote-accent);
+  background: color-mix(in srgb, var(--takenote-accent) 19%, #182027);
+  color: var(--takenote-accent);
+}
+.takenote-layout .takenote-wave { color: var(--takenote-accent); }
+.takenote-layout .takenote-wave i { background: var(--takenote-accent); }
+.takenote-layout .takenote-live-transport input { accent-color: var(--takenote-accent); }
+.takenote-layout .takenote-live-actions .takenote-live-play {
+  color: #11191e;
+  background: var(--takenote-accent);
+}
