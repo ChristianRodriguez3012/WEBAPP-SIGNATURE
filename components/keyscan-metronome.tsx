@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { beatIndexAt, followBeatGrid, gridTags, monitorGridTempo } from "../lib/beat-grid";
 import { basename, download } from "../lib/client-media";
+import { gridMidi } from "../lib/grid-midi";
 import type { MusicAnalysis } from "../lib/music-analysis";
 import { KeyscanIcon } from "./keyscan-icons";
 import { KeyscanWaveform } from "./keyscan-waveform";
@@ -256,12 +257,15 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
           download(output, basename(file.name) + "-marcas.wav");
           return "WAV con marcas listo.";
         })}>Exportar WAV con marcas</button>
+        <button type="button" disabled={exportJob.busy} onClick={() => exportJob.run("Preparando mapa MIDI…", () => {
+          download(new Blob([gridMidi(grid, meter)], { type: "audio/midi" }), basename(file.name) + "-tempo.mid");
+        })}>Exportar mapa MIDI</button>
         <button type="button" onClick={() => download(new Blob([[
           "compas,segundos,bpm", ...tags.map(tag => [tag.bar, tag.seconds.toFixed(3), tag.bpm?.toFixed(3) ?? ""].join(",")),
         ].join("\n")], { type: "text/csv;charset=utf-8" }), basename(file.name) + "-marcas.csv")}>Exportar marcas CSV</button>
     </div>}
     {smart && <small>{grid.length > 1
-      ? tags.length + " marcas de compás. El WAV conserva las posiciones del audio."
+      ? tags.length + " marcas de compás. El MIDI empieza en la primera marca del audio (" + grid[0].toFixed(3) + " s)."
       : "Hubo pocos ataques claros. Se está usando el pulso fijo."}</small>}
     <details className="disclosure">
       <summary>Alinear compás</summary>

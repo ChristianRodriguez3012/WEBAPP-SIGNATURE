@@ -62,3 +62,5 @@ Activa el metrónomo normal y después **Metrónomo inteligente**. La rejilla si
 **Exportar WAV con marcas** escribe posiciones de compás en bloques RIFF `cue ` y sus nombres en `LIST/adtl`. Los WAV RIFF PCM y flotantes conservan los datos de audio, su formato y sus marcas anteriores. Para FLAC de hasta 24 bits se usa el tamaño PCM estándar mínimo que admite su profundidad original. Para MP3 y otros formatos compatibles el WAV guarda la salida del decodificador en 32 bits flotantes a la frecuencia original, sin volver a comprimirla. El WAV resultante puede pesar más que el archivo de entrada.
 
 Las marcas son posiciones en el archivo. Su visualización depende del editor del DAW. También se pueden exportar como CSV con tiempos en segundos y BPM por compás.
+
+**Exportar mapa MIDI** crea un SMF con eventos de tempo, compás y marcas. En el DAW, importa el MIDI con la opción de importar tempo o mapa de tempo si está disponible. El compás 1 del MIDI corresponde a la primera marca indicada en KEYSCAN. Alinea ese punto del audio con el compás 1 para conservar la relación con la rejilla.

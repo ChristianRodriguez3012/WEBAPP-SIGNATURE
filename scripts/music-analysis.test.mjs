@@ -232,3 +232,37 @@ test("tempo monitoring uses the local measure and a cumulative average at the pl
   assert.ok(Math.abs(later.local - 100) < 0.001);
   assert.ok(Math.abs(later.average - 109.0909) < 0.001);
 });
+
+test("MIDI carries tempo changes, a time signature and bar markers at the grid ticks", async () => {
+  const { gridMidi } = await import("../lib/grid-midi.ts");
+  const bytes = Buffer.from(gridMidi([0.37, 0.87, 1.37, 1.97, 2.57, 3.17], 4));
+  assert.equal(bytes.toString("ascii", 0, 4), "MThd");
+  assert.equal(bytes.readUInt16BE(8), 0);
+  assert.equal(bytes.readUInt16BE(12), 480);
+  assert.equal(bytes.readUInt32BE(18), bytes.length - 22);
+  let offset = 22;
+  let tick = 0;
+  const events = [];
+  function readVariableLength() {
+    let value = 0;
+    for (let byte; (byte = bytes[offset++]) !== undefined;) {
+      value = (value << 7) | (byte & 127);
+      if (byte < 128) return value;
+    }
+    throw new Error("Truncated MIDI event");
+  }
+  while (offset < bytes.length) {
+    tick += readVariableLength();
+    assert.equal(bytes[offset++], 0xff);
+    const type = bytes[offset++];
+    const length = readVariableLength();
+    events.push({ tick, type, data: bytes.subarray(offset, offset + length) });
+    offset += length;
+  }
+  assert.deepEqual(events.filter(event => event.type === 0x51).map(event => [event.tick, event.data.readUIntBE(0, 3)]),
+    [[0, 500000], [960, 600000]]);
+  assert.deepEqual(events.filter(event => event.type === 0x06).map(event => [event.tick, event.data.toString()]),
+    [[0, "Compas 1"], [1920, "Compas 2"]]);
+  assert.deepEqual([...events.find(event => event.type === 0x58).data], [4, 2, 24, 8]);
+  assert.equal(events.at(-1).tick, 2400);
+});
