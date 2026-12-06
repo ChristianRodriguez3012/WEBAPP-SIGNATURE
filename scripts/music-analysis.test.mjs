@@ -266,3 +266,24 @@ test("MIDI carries tempo changes, a time signature and bar markers at the grid t
   assert.deepEqual([...events.find(event => event.type === 0x58).data], [4, 2, 24, 8]);
   assert.equal(events.at(-1).tick, 2400);
 });
+
+test("CHOPPER places uneven bars on a fixed grid and keeps the pitch of sustained audio", async () => {
+  const { chopperPlan, warpAudio } = await import("../lib/chopper-dsp.ts");
+  const sampleRate = 8000;
+  const marks = [0.2, 2.32, 4.2, 6.3];
+  const plan = chopperPlan(marks, 6.9, 120, 4);
+  assert.deepEqual(plan.output.slice(0, 5), [0, 0.2, 2.2, 4.2, 6.2]);
+  const source = Float32Array.from({ length: sampleRate * 6.9 }, (_, i) => 0.4 * Math.sin(2 * Math.PI * 440 * i / sampleRate));
+  const [stretched, inverted] = warpAudio([source, source.map(sample => -sample)], plan, sampleRate);
+  assert.equal(stretched.length, Math.round(plan.output.at(-1) * sampleRate));
+  assert.ok(stretched.every((sample, index) => Math.abs(sample + inverted[index]) < 0.000001));
+  for (const begin of [0.5, 2.5, 4.5]) {
+    let crossings = 0;
+    const first = Math.round(begin * sampleRate);
+    for (let i = first + 1; i < first + sampleRate; i++) {
+      if (stretched[i - 1] < 0 && stretched[i] >= 0) crossings++;
+    }
+    assert.ok(Math.abs(crossings - 440) < 5, String(crossings));
+  }
+  assert.throws(() => chopperPlan([0, 2, 1], 4, 120, 4), /orden/);
+});

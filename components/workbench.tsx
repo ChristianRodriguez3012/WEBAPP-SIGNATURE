@@ -8,6 +8,7 @@ import { AudioDock } from "./audio-dock";
 import { PlaybackContext } from "./playback-context";
 import { Takenote } from "./takenote";
 import { Keyscan, type MusicTransfer } from "./keyscan";
+import { Chopper, type ChopperInput } from "./chopper";
 import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
 
@@ -39,6 +40,10 @@ const modules = [
     id: "keyscan", name: "KEYSCAN", label: "Tonalidad y BPM", initials: "KS", color: "#ff9eaa",
     // The branches of the key form the K; the winding scanner trace suggests the S.
     symbol: "M11.3 9.5a5.8 5.8 0 1 1-8 8.4 5.8 5.8 0 0 1 8-8.4Z M12.7 17.5l7-6.8c3.9-3.8 10.1-5.1 12-1.3 1.5 3-3 5.8-7.1 7.8s-7.5 5.3-5.6 8c2 2.8 7.3 1.6 12-2.2 M12.7 17.5l6.5 7.7",
+  },
+  {
+    id: "chopper", name: "CHOPPER", label: "Audio a tempo fijo", initials: "C", color: "#95e4d0",
+    symbol: "M15 7C8 5 4 10 4 18s4 13 11 11 M21 5v26 M28 8v6m0 8v6 M10 18h8m6 0h8",
   },
   {
     id: "index", name: "INDEX", label: "Catálogo y canal", initials: "I", color: "#74dcf4",
@@ -74,6 +79,7 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
   const [sleeveBrief, setSleeveBrief] = useState<Fields>();
   const [track, setTrack] = useState<File>();
   const [musicTransfer, setMusicTransfer] = useState<MusicTransfer>();
+  const [chopper, setChopper] = useState<{ session: number; input: ChopperInput }>();
   const monitor = useRef<HTMLAudioElement>(null);
   const playing = useRef<HTMLMediaElement | null>(null);
   const selectAudio = useCallback((file: File) => {
@@ -106,7 +112,9 @@ export default function Workbench({ limits, localMedia, geminiReady, youtubeRead
     sleeve: <Sleeve imported={shared} incoming={sleeveBrief} geminiReady={geminiReady} shareCover={setArt} />,
     stamp: <Stamp limits={limits} imported={shared} coverFromSleeve={art} />,
     keyscan: <Keyscan limits={limits} localMedia={localMedia}
-      send={analysis => { setMusicTransfer(analysis); navigate("dropkit"); }} />,
+      send={analysis => { setMusicTransfer(analysis); navigate("dropkit"); }}
+      openChopper={input => { setChopper(previous => ({ session: (previous?.session ?? 0) + 1, input })); navigate("chopper"); }} />,
+    chopper: <Chopper key={chopper?.session} input={chopper?.input} openKeyscan={() => navigate("keyscan")} />,
     index: <IndexTool imported={shared} youtubeReady={youtubeReady} />,
     dealpack: <Dealpack limits={limits} imported={shared} localMedia={localMedia} geminiReady={geminiReady} />,
     level: <Level limits={limits} />,

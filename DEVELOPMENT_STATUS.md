@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- CHOPPER recibe la rejilla inteligente de KEYSCAN, revisa marcas y exporta un WAV al BPM elegido. Chromium verificó la transferencia, la edición, la escucha A/B y los límites de compás en un WAV a 128 BPM. Una prueba sintética mide que el estiramiento conserva la altura de 440 Hz.
+
 - El modo inteligente exporta un MIDI con cambios de tempo por tiempo, compás y marcas. Una prueba lee los eventos binarios y Chromium verifica la descarga junto con el WAV. Queda probar la importación de tempo en FL Studio.
 
 - El modo inteligente muestra BPM del último compás y la media acumulada en la posición del audio. Su botón de icono tiene una etiqueta accesible y texto emergente. Se verificaron el monitor y la exportación WAV en Chromium.

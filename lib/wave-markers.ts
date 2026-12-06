@@ -93,7 +93,7 @@ export async function markWave(file: Blob, markers: Marker[]) {
   return wave([...chunks, chunk("cue ", new Blob([count, ...oldCues, cues])), chunk("LIST", new Blob(["adtl", ...labels]))]);
 }
 
-export function decodedWave(audio: Pick<AudioBuffer, "sampleRate" | "length" | "numberOfChannels" | "getChannelData">, sourceBits?: number) {
+export function decodedWave(audio: Pick<AudioBuffer, "sampleRate" | "length" | "numberOfChannels" | "getChannelData">, sourceBits?: number, restoreSourceLattice = true) {
   const bits = sourceBits && sourceBits <= 24 ? Math.max(8, Math.ceil(sourceBits / 8) * 8) : 32;
   const floating = bits === 32;
   const channels = audio.numberOfChannels;
@@ -119,7 +119,7 @@ export function decodedWave(audio: Pick<AudioBuffer, "sampleRate" | "length" | "
   // Some browser decoders divide positive integers by their positive maximum.
   // Pick the inverse that best reconstructs the source integer lattice.
   let positiveScale = scale;
-  if (!floating && sourceBits) {
+  if (!floating && sourceBits && restoreSourceLattice) {
     const sourceScale = 2 ** (sourceBits - 1);
     let symmetricError = 0;
     let asymmetricError = 0;
@@ -136,7 +136,7 @@ export function decodedWave(audio: Pick<AudioBuffer, "sampleRate" | "length" | "
     if (asymmetricError < symmetricError) positiveScale = sourceScale - 1;
     else positiveScale = sourceScale;
   }
-  const sourceScale = sourceBits && !floating ? 2 ** (sourceBits - 1) : scale;
+  const sourceScale = sourceBits && !floating && restoreSourceLattice ? 2 ** (sourceBits - 1) : scale;
   const shift = scale / sourceScale;
   for (let frame = 0, offset = 0; frame < audio.length; frame++) {
     for (const channel of data) {

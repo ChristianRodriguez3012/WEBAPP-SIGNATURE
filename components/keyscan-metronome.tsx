@@ -5,14 +5,15 @@ import { beatIndexAt, followBeatGrid, gridTags, monitorGridTempo } from "../lib/
 import { basename, download } from "../lib/client-media";
 import { gridMidi } from "../lib/grid-midi";
 import type { MusicAnalysis } from "../lib/music-analysis";
+import type { ChopperInput } from "./chopper";
 import { KeyscanIcon } from "./keyscan-icons";
 import { KeyscanWaveform } from "./keyscan-waveform";
 import { Field, Status, useBlobUrl, useJob } from "./common";
 
 export type TempoTrial = { bpm: number; label: string; start?: number };
 
-export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, confirm }: {
-  file: File; trials: TempoTrial[]; bpm: number | null; audioStart: number; waveform?: MusicAnalysis["waveform"]; confirm: (value: number) => void;
+export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, openChopper, confirm }: {
+  file: File; trials: TempoTrial[]; bpm: number | null; audioStart: number; waveform?: MusicAnalysis["waveform"]; openChopper: (input: ChopperInput) => void; confirm: (value: number) => void;
 }) {
   const url = useBlobUrl(file);
   const player = useRef<HTMLAudioElement>(null);
@@ -250,6 +251,8 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
         onChange={event => setClickVolume(Number(event.target.value))} /></Field>
     </div>
     {grid.length > 1 && tempo != null && <div className="actions">
+        {waveform && tags.length > 1 && <button type="button" className="primary" onClick={() =>
+          openChopper({ file, marks: tags.map(tag => tag.seconds), bpm: tempo, meter, duration, waveform })}>Abrir en CHOPPER</button>}
         <button type="button" disabled={exportJob.busy} onClick={() => exportJob.run("Preparando WAV con marcas…", async () => {
           const { exportMarkedWave } = await import("../lib/browser-wave-export");
           const output = await exportMarkedWave(file, tags.map(tag => ({ seconds: tag.seconds,

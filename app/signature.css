@@ -510,3 +510,13 @@ video{border-radius:8px;max-height:550px}
 }
 .keyscan-tempo-monitor dt { color: var(--muted); font-size: .72rem; }
 .keyscan-tempo-monitor dd { margin: 3px 0 0; color: #a3ffcd; font: 1rem var(--mono); }
+
+.chopper-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 15px;
+  align-items: start;
+}
+.chopper-workspace > .keyscan-next { grid-column: 1 / -1; }
+.chopper-workspace .keyscan-wave { margin: 12px 0; }
+@media (max-width: 860px) { .chopper-workspace { grid-template-columns: minmax(0, 1fr); } }
