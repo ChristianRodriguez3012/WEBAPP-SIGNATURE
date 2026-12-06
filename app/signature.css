@@ -576,3 +576,4 @@ video{border-radius:8px;max-height:550px}
 .takenote-layout[data-live] .lyric-line:hover:not(:disabled) { background: #ffffff12; }
 .takenote-track { display: grid; gap: .35rem; margin: .7rem 0; overflow-wrap: anywhere; }
 .takenote-artwork { width: min(100%, 260px); aspect-ratio: 1; border-radius: 12px; background: var(--takenote-cover) center / cover; }
+.lyric-line.takenote-adlib { text-align: end; font-size: clamp(.95rem, 1.7vw, 1.5rem); }

@@ -7,7 +7,7 @@ import type { LocalTranscription, TranscriptionProvider } from "./transcription"
 const run = promisify(execFile);
 
 export const fasterWhisper: TranscriptionProvider = {
-  async recognize({ audio, language, trackId, signal }) {
+  async recognize({ tracks, language, signal }) {
     const root = process.cwd();
     const model = resolve(/*turbopackIgnore: true*/ process.env.TAKENOTE_WHISPER_MODEL || join(root, "models", "faster-whisper-small"));
     const python = process.env.TAKENOTE_PYTHON || (process.platform === "win32"
@@ -20,7 +20,7 @@ export const fasterWhisper: TranscriptionProvider = {
     }
     try {
       const { stdout } = await run(python, [
-        join(root, "scripts", "takenote-transcribe.py"), audio, language, model, "--track", trackId,
+        join(root, "scripts", "takenote-transcribe.py"), language, model, ...tracks.flatMap(({ audio, trackId }) => ["--track", trackId, audio]),
       ], { signal, maxBuffer: 24 * 1024 * 1024, windowsHide: true });
       return JSON.parse(stdout) as LocalTranscription;
     } catch (error) {

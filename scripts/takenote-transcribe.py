@@ -7,17 +7,16 @@ import ctranslate2
 from faster_whisper import WhisperModel
 
 
-def recognize(args, device, compute_type):
-    model = WhisperModel(args.model, device=device, compute_type=compute_type, local_files_only=True)
+def recognize_track(model, audio, language, track):
     segments, info = model.transcribe(
-        args.audio, language=None if args.language == "auto" else args.language,
+        audio, language=None if language == "auto" else language,
         task="transcribe", word_timestamps=True, vad_filter=False,
     )
     lines = []
     for segment in segments:
-        line_id = f"{args.track}:{segment.id}"
+        line_id = f"{track}:{segment.id}"
         words = [
-            dict(id=f"{line_id}:{index}", lineId=line_id, trackId=args.track,
+            dict(id=f"{line_id}:{index}", lineId=line_id, trackId=track,
                  text=word.word.strip(), start=word.start, end=word.end,
                  confidence=word.probability, validation="unreviewed")
             for index, word in enumerate(segment.words or [])
@@ -25,15 +24,28 @@ def recognize(args, device, compute_type):
         ]
         if words:
             lines.append(dict(id=line_id, words=words))
-    return dict(language=info.language, device=device, lines=lines)
+    return info.language, lines
+
+
+def recognize(args, device, compute_type):
+    model = WhisperModel(args.model, device=device, compute_type=compute_type, local_files_only=True)
+    lines = []
+    languages = []
+    for track, audio in args.track:
+        language, track_lines = recognize_track(model, audio, args.language, track)
+        if track_lines:
+            languages.append(language)
+        lines.extend(track_lines)
+    lines.sort(key=lambda line: line["words"][0]["start"])
+    language = languages[0] if languages and len(set(languages)) == 1 else "mul" if languages else "und"
+    return dict(language=language, device=device, lines=lines)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("audio")
     parser.add_argument("language", choices=("auto", "es", "en"))
     parser.add_argument("model")
-    parser.add_argument("--track", default="lead")
+    parser.add_argument("--track", action="append", required=True, nargs=2, metavar=("ID", "AUDIO"))
     args = parser.parse_args()
     result = None
     try:

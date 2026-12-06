@@ -1,3 +1,5 @@
+import type { VocalTrack } from "./tracks";
+
 export type TranscriptionLanguage = "auto" | "es" | "en";
 
 export type TranscribedWord = {
@@ -19,9 +21,8 @@ export type LocalTranscription = {
 
 export type TranscriptionProvider = {
   recognize(input: {
-    audio: string;
+    tracks: { audio: string; trackId: VocalTrack }[];
     language: TranscriptionLanguage;
-    trackId: string;
     signal: AbortSignal;
   }): Promise<LocalTranscription>;
 };

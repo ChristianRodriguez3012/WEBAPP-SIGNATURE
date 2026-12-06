@@ -7,18 +7,22 @@ import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
 import { formatMark, lyricLanguages, parseLyrics } from "../lib/lyrics";
 import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
+import { TakenoteStemAudio } from "./takenote-stem-audio";
 import { TakenoteTimeline, type TimeRange } from "./takenote-timeline";
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
 import { lyricHistory, lyricHistoryReducer } from "../lib/takenote/history";
 import { draftKey, readDraft, sameDraftAudio, type DraftAudio, type TakenoteDraft } from "../lib/takenote/draft";
+import { multitrackSlots, trackLabels } from "../lib/takenote/tracks";
 import type { LocalTranscription, TranscriptionLanguage } from "../lib/takenote/transcription";
 
 export function Takenote({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
   const playback = usePlayback();
   const [audio, setAudio] = useState<File>();
-  const [duration, setDuration] = useState(0);
+  const [extraTracks, setExtraTracks] = useState<Partial<Record<Exclude<typeof multitrackSlots[number], "lead-1">, { file: File; duration: number }>>>({});
+  const [vocalDuration, setVocalDuration] = useState(0);
+  const [exportLayers, setExportLayers] = useState<"all" | "leads" | "separate">("all");
   const [metadata, setMetadata] = useState<{ file: File; title?: string; artist?: string; cover?: Blob }>();
   const [history, dispatch] = useReducer(lyricHistoryReducer, undefined, () => lyricHistory(emptyFields(transcriptionLabels)));
   const { values, versions } = history;
@@ -38,10 +42,18 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [review, setReview] = useState("");
   const [zipFormats, setZipFormats] = useState<readonly ExportFormat[]>(exportFormats);
   const player = useRef<HTMLAudioElement>(null);
+  const stemPlayers = useRef(new Map<string, HTMLAudioElement>());
   const activeRef = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const job = useJob();
-  const audioUrl = useBlobUrl(audio);
+  const channels = [
+    ...(audio ? [{ id: "lead-1", file: audio, duration: vocalDuration }] : []),
+    ...Object.entries(extraTracks).flatMap(([id, track]) => track ? [{ id, ...track }] : []),
+  ];
+  const master = channels.reduce<typeof channels[number] | undefined>((longest, channel) =>
+    !longest || channel.duration > longest.duration ? channel : longest, undefined);
+  const duration = master?.duration ?? 0;
+  const audioUrl = useBlobUrl(master?.file);
   const facts = metadata?.file === audio ? metadata : undefined;
   const coverUrl = useBlobUrl(facts?.cover);
   const name = source ? basename(source.name) : "letra";
@@ -60,11 +72,21 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   }, [audio]);
   const lines = useMemo(() => parseLyrics(values.lrc, values.lyrics), [values.lrc, values.lyrics]);
   const exportProject: ExportProject = useMemo(() => {
-    const original = new Map(transcription?.lines.map(line => [formatMark(line.words[0].start), line.words]));
+    const original = new Map<string, NonNullable<LocalTranscription["lines"][number]["words"]>[]>();
+    for (const line of transcription?.lines ?? []) {
+      const key = formatMark(line.words[0].start);
+      const group = original.get(key) ?? [];
+      group.push(line.words);
+      original.set(key, group);
+    }
     return {
       name, language: values.language, title: facts?.title, artist: facts?.artist,
       lines: lines.map((line, index) => {
-        const source = line.time === null ? undefined : original.get(formatMark(line.time + 0.000001));
+        const candidates = line.time === null ? undefined : original.get(formatMark(line.time + 0.000001));
+        const source = candidates?.length === 1 ? candidates[0] : candidates?.find(words =>
+          words.map(word => word.text).join(" ") === line.words.map(word => word.text).join("").trim());
+        const detected = source?.[0]?.trackId;
+        const track = detected === "lead-2" || detected === "adlib-1" || detected === "adlib-2" ? detected : "lead-1";
         const inferredEnd = lines[index + 1]?.time ?? (duration || undefined);
         const end = source?.at(-1)?.end ?? (Number.isFinite(inferredEnd) ? inferredEnd : undefined);
         const words = line.words.flatMap((word, position) => {
@@ -76,7 +98,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
             ? [{ text: word.text.trim(), start: word.time, end: wordEnd }] : [];
         });
         return {
-          track: "lead-1", start: line.time ?? undefined, end, words,
+          track, start: line.time ?? undefined, end, words,
           text: line.words.map(word => word.text).join("").trim(),
         };
       }),
@@ -93,7 +115,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const active = exportProject.lines.reduce((found, line, index) =>
     line.start !== undefined && time >= line.start && (line.end === undefined || time < line.end) ? index : found, -1);
   const acousticWords = useMemo(() => new Map(transcription?.lines.flatMap(line => line.words.map(word =>
-    [formatMark(word.start), word] as const))), [transcription]);
+    [word.trackId + ":" + formatMark(word.start), word] as const))), [transcription]);
 
   useEffect(() => {
     const line = activeRef.current;
@@ -112,6 +134,13 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       if (player.current && now - last >= 33) {
         last = now;
         if (loop && player.current.currentTime >= loop.end) player.current.currentTime = loop.start;
+        for (const stem of stemPlayers.current.values()) {
+          const currentTime = player.current.currentTime;
+          if (Number.isFinite(stem.duration) && currentTime < stem.duration && Math.abs(stem.currentTime - currentTime) > 0.12) {
+            stem.currentTime = currentTime;
+            if (stem.paused && !player.current.paused) void stem.play().catch(() => {});
+          }
+        }
         setTime(player.current.currentTime);
       }
       animation = requestAnimationFrame(track);
@@ -158,9 +187,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       !window.confirm("¿Reemplazar el borrador actual? Exporta la letra primero si quieres conservarla.")) return;
     setAudio(file);
     setSource({ name: file.name, size: file.size, lastModified: file.lastModified });
-    setDuration(seconds ?? 0);
+    setVocalDuration(seconds ?? 0);
     if (isNew) {
       setTranscription(undefined);
+      setExtraTracks({});
       dispatch({ type: "load", values: emptyFields(transcriptionLabels) });
       setReference("");
       setMatches(undefined);
@@ -175,6 +205,9 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     if (!audio) throw new Error("Selecciona un audio.");
     const form = new FormData();
     form.set("audio", audio);
+    for (const [track, file] of Object.entries(extraTracks)) {
+      if (file) form.set(track, file.file);
+    }
     form.set("language", language);
     const result: LocalTranscription = await (await request("takenote", form)).json();
     if (!result.lines.length) return "El motor local no encontró palabras en este audio.";
@@ -189,6 +222,22 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     } });
     setMode("lyrics");
     return "Letra lista · " + (result.device === "cuda" ? "GPU" : "CPU");
+  }
+
+  function synchronizeStems(playingNow: boolean) {
+    const masterPlayer = player.current;
+    if (!masterPlayer) return;
+    for (const stem of stemPlayers.current.values()) {
+      const time = masterPlayer.currentTime;
+      if (Number.isFinite(stem.duration) && time < stem.duration) {
+        stem.currentTime = time;
+        stem.volume = masterPlayer.volume;
+        stem.muted = masterPlayer.muted;
+        if (playingNow) void stem.play().catch(() => {});
+        else stem.pause();
+      } else stem.pause();
+    }
+    setPlaying(playingNow);
   }
 
   function editValues(next: Fields) {
@@ -209,8 +258,22 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           {facts?.artist && <span>{facts.artist}</span>}
         </div>}
         {audioUrl && <div className="transport">
-          <audio src={audioUrl} controls ref={player} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
-            onSeeking={() => playback?.pauseMonitor()} onSeeked={event => setTime(event.currentTarget.currentTime)} />
+          <audio src={audioUrl} controls ref={player} onPlay={() => synchronizeStems(true)} onPause={() => synchronizeStems(false)} onEnded={() => synchronizeStems(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
+            onVolumeChange={event => {
+              for (const stem of stemPlayers.current.values()) {
+                stem.volume = event.currentTarget.volume;
+                stem.muted = event.currentTarget.muted;
+              }
+            }}
+            onSeeking={() => playback?.pauseMonitor()} onSeeked={event => {
+              setTime(event.currentTarget.currentTime);
+              synchronizeStems(!event.currentTarget.paused);
+            }} />
+          {channels.filter(channel => channel.id !== master?.id).map(channel =>
+            <TakenoteStemAudio key={channel.id} file={channel.file} register={element => {
+              if (element) stemPlayers.current.set(channel.id, element);
+              else stemPlayers.current.delete(channel.id);
+            }} />)}
           <span className="timecode">{formatMark(time)}</span>
         </div>}
         <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value as TranscriptionLanguage)}>
@@ -230,6 +293,16 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
             setMode("notes");
           }}>Comparar letra</button>
         </details>
+        {localMedia && <details>
+          <summary>Multitrack · cargar voces y acompañamiento</summary>
+          <p>Selecciona la voz principal arriba. Exporta cada stem desde el segundo cero del proyecto y conserva los silencios. Se recomiendan voces secas.</p>
+          {multitrackSlots.filter(slot => slot !== "lead-1").map(slot => <div key={slot}>
+            <FilePicker label={trackLabels[slot]} kind="audio" limit={4095} file={extraTracks[slot]?.file} disabled={job.busy}
+              onFile={(file, seconds) => setExtraTracks(previous => ({ ...previous, [slot]: { file, duration: seconds ?? 0 } }))} />
+            {extraTracks[slot] && <button type="button" disabled={job.busy}
+              onClick={() => setExtraTracks(previous => ({ ...previous, [slot]: undefined }))}>Quitar {trackLabels[slot]}</button>}
+          </div>)}
+        </details>}
         {localMedia ? <>
           <p>Por ahora, selecciona una pista vocal aislada para transcribirla en tu equipo.</p>
           <button className="primary" disabled={job.busy || !audio}
@@ -261,7 +334,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
-      {mode === "timeline" && <TakenoteTimeline audio={audio} duration={duration} time={time} lrc={values.lrc}
+      {mode === "timeline" && <TakenoteTimeline audio={master?.file} duration={duration} time={time} lrc={values.lrc}
         loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc })} seek={seconds => {
           playback?.pauseMonitor();
           if (player.current) player.current.currentTime = Math.min(duration, seconds);
@@ -271,7 +344,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         {lines.length ? lines.map((line, index) => {
           const current = index === active;
           return <button key={index} ref={current ? activeRef : undefined}
-            className={"lyric-line" + (current ? " current" : "") + (line.time === null ? " untimed" : "")}
+            className={"lyric-line" + (exportProject.lines[index]?.track.startsWith("adlib") ? " takenote-adlib" : "") + (current ? " current" : "") + (line.time === null ? " untimed" : "")}
             aria-current={current ? "true" : undefined}
             onClick={() => { if (player.current && line.time !== null) { playback?.pauseMonitor(); player.current.currentTime = line.time; setTime(line.time); } }}>
             {line.words.map((word, position) => {
@@ -280,7 +353,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               const cue = exportProject.lines[index]?.words?.find(item => item.start === start && item.text === word.text.trim());
               const end = cue?.end ?? start;
               const amount = current && time >= start ? (end > start ? Math.min(1, (time - start) / (end - start)) : 1) : 0;
-              const source = acousticWords.get(formatMark(start + 0.000001));
+              const source = acousticWords.get(exportProject.lines[index]?.track + ":" + formatMark(start + 0.000001));
               const confidence = source?.text === word.text.trim() ? source.confidence : null;
               const doubt = mode === "lyrics" && showConfidence && confidence !== null && confidence < 0.85;
               return <span key={position} className="takenote-live-word" data-doubt={doubt || undefined}
@@ -359,6 +432,13 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           <summary>Descargar ZIP</summary>
           <fieldset disabled={job.busy}>
             <legend>Formatos del ZIP</legend>
+            {exportProject.lines.some(line => line.track !== "lead-1") && <label>Capas
+              <select value={exportLayers} onChange={event => setExportLayers(event.target.value as typeof exportLayers)}>
+                <option value="all">Voces principales y ad-libs</option>
+                <option value="leads">Solo voces principales</option>
+                <option value="separate">Capas por separado</option>
+              </select>
+            </label>}
             {exportFormats.map(format => <label key={format} className="check">
               <input type="checkbox" checked={zipFormats.includes(format)} onChange={event => {
                 const checked = event.target.checked;
@@ -366,7 +446,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
               }} />{format === "enhanced" ? "LRC por palabra" : format.toUpperCase()}
             </label>)}
             <button disabled={!lines.length || !zipFormats.length} onClick={() => job.run("Preparando ZIP…", () => {
-              const zip = exportLyricsZip(exportProject, zipFormats, "all");
+              const zip = exportLyricsZip(exportProject, zipFormats, exportLayers);
               download(new Blob([new Uint8Array(zip)], { type: "application/zip" }),
                 exportFilename(name, "txt").replace(/\.txt$/, ".zip"));
             })}>Descargar selección ↓</button>
