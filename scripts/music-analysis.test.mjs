@@ -136,3 +136,15 @@ test("exposes each tonal method separately from the combined verdict", () => {
   assert.equal(result.keyBass, 6);
   assert.equal(analyzeMusic(new Float32Array(rate * 8)).keyMethods, undefined);
 });
+
+test("surfaces the other profile's winner when tonal profiles disagree", () => {
+  const notes = [44, 51, 54, 58, 61, 66, 70, 71];
+  const samples = Float32Array.from({ length: rate * 8 }, (_, i) =>
+    notes.reduce((sum, note, index) =>
+      sum + Math.sin(2 * Math.PI * noteFrequency(note) * i / rate) * (index ? 1 : 3.4) / 20, 0));
+  const result = analyzeMusic(samples);
+  assert.equal(keyTag(result.keyMethods[0].candidates[0]), "Ab minor");
+  assert.equal(keyTag(result.keyMethods[1].candidates[0]), "F# major");
+  assert.equal(keyTag(result.alternateKey), "F# major");
+  assert.equal(result.key.stability, "orientativa");
+});

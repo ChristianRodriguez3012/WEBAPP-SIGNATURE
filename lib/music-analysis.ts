@@ -410,10 +410,14 @@ function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "altern
   const keyBass = bassPeak > 0 ? bass.indexOf(bassPeak) : undefined;
   const gap = best.score - second.score;
   const keyVaries = fragmentCounts.size > 1;
+  const profilesDisagree = keyTag(profileRanking[0]) !== keyTag(temperleyRanking[0]);
+  const profileAlternative = profilesDisagree
+    ? [profileRanking[0], temperleyRanking[0]].find(key => keyTag(key) !== keyTag(best))
+    : undefined;
   const regionalAlternative = keyVaries ? regionalKeys.find(key => keyTag(key) !== keyTag(best)) : undefined;
   return {
-    key: { root: best.root, mode: best.mode, stability: gap >= 0.11 && !keyVaries ? "clara" : "orientativa" },
-    alternateKey: regionalAlternative ?? (gap < 0.16 ? { root: second.root, mode: second.mode } : null),
+    key: { root: best.root, mode: best.mode, stability: gap >= 0.11 && !keyVaries && !profilesDisagree ? "clara" : "orientativa" },
+    alternateKey: regionalAlternative ?? (profileAlternative && { root: profileAlternative.root, mode: profileAlternative.mode }) ?? (gap < 0.16 ? { root: second.root, mode: second.mode } : null),
     keyVaries,
     keyMethods,
     keyBass,

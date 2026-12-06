@@ -19,7 +19,7 @@ export function Keyscan({ limits, localMedia, send }: {
   const [track, setTrack] = useState<{ file: File; duration: number }>();
   const [result, setResult] = useState<MusicAnalysis>();
   const [selectedBpm, setSelectedBpm] = useState<number>();
-  const [useAlternate, setUseAlternate] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<MusicalKey>();
   const [correction, setCorrection] = useState<{ bpm: number | null; key: MusicalKey | null; source: string }>();
   const [bpmInput, setBpmInput] = useState("");
   const [keyInput, setKeyInput] = useState("");
@@ -27,7 +27,7 @@ export function Keyscan({ limits, localMedia, send }: {
   const job = useJob();
   const detectedTempo = result?.tempo;
   const estimatedBpm = selectedBpm ?? detectedTempo?.bpm ?? null;
-  const estimatedKey = useAlternate ? result?.alternateKey : result?.key;
+  const estimatedKey = selectedKey ?? result?.key;
   const filename = track && extractName(track.file.name);
   const filenameBpm = filename?.bpm ? Number(filename.bpm) : null;
   const filenameKey = parseKeyTag(filename?.key ?? "");
@@ -42,6 +42,9 @@ export function Keyscan({ limits, localMedia, send }: {
     (filenameKey && result.key && keyTag(filenameKey) !== keyTag(result.key))
   );
   const methods = result?.keyMethods;
+  const candidates = [result?.key, result?.alternateKey, ...(methods ?? []).flatMap(method => method.candidates.slice(0, method.tied ? 2 : 1))];
+  const distinctCandidates = [...new Map(candidates.filter((candidate): candidate is MusicalKey => Boolean(candidate))
+    .map(candidate => [keyTag(candidate), candidate])).values()];
   const votes = new Map<string, number>();
   for (const method of methods ?? []) {
     if (method.candidates.length && !method.tied) {
@@ -84,7 +87,7 @@ export function Keyscan({ limits, localMedia, send }: {
     setBpmInput("");
     setKeyInput("");
     setSelectedBpm(undefined);
-    setUseAlternate(false);
+    setSelectedKey(undefined);
     setCopyFeedback("");
     return "Análisis listo.";
   }
@@ -109,7 +112,7 @@ export function Keyscan({ limits, localMedia, send }: {
             setResult(undefined);
             setCorrection(undefined);
             setSelectedBpm(undefined);
-            setUseAlternate(false);
+            setSelectedKey(undefined);
             setBpmInput("");
             setKeyInput("");
             setCopyFeedback("");
@@ -133,7 +136,7 @@ export function Keyscan({ limits, localMedia, send }: {
           <div>
             <dt>Tonalidad</dt>
             <dd>{key ? <><strong>{keyLabel(key)}</strong><span>{camelotLabel(key)}</span></> : "Sin tonalidad clara"}</dd>
-            {keySource ? <small>{keySource}</small> : result?.key && <small>{useAlternate ? "Alternativa tonal" : "Estimación " + result.key.stability}</small>}
+            {keySource ? <small>{keySource}</small> : result?.key && <small>{selectedKey ? "Candidato del análisis" : "Estimación " + result.key.stability}</small>}
           </div>
         </dl>
         {!correction && detectedTempo && <div className="actions keyscan-options" role="group" aria-label="Interpretación del tempo">
@@ -145,11 +148,12 @@ export function Keyscan({ limits, localMedia, send }: {
           ] as const).map(([label, value]) => <button key={label} type="button" aria-pressed={value === estimatedBpm}
             onClick={() => { setSelectedBpm(value); setCopyFeedback(""); }}>{label} · {value}</button>)}
         </div>}
-        {!correction && result?.key && result.alternateKey && <div className="actions keyscan-options" role="group" aria-label="Seleccionar tonalidad">
-          <button type="button" aria-pressed={!useAlternate} onClick={() => { setUseAlternate(false); setCopyFeedback(""); }}>{keyLabel(result.key)}</button>
-          <button type="button" aria-pressed={useAlternate} onClick={() => { setUseAlternate(true); setCopyFeedback(""); }}>
-            Alternativa · {keyLabel(result.alternateKey)}
-          </button>
+        {!correction && distinctCandidates.length > 1 && <div className="actions keyscan-options" role="group" aria-label="Seleccionar tonalidad">
+          {distinctCandidates.map((candidate, index) => <button key={keyTag(candidate)} type="button"
+            aria-pressed={estimatedKey ? keyTag(candidate) === keyTag(estimatedKey) : false}
+            onClick={() => { setSelectedKey(index ? candidate : undefined); setCopyFeedback(""); }}>
+            {index ? "Alternativa · " : ""}{keyLabel(candidate)}
+          </button>)}
         </div>}
         {result && filenameLabel && <div className="keyscan-reference">
           <p><strong>Nombre del archivo</strong> · {filenameLabel}</p>
@@ -170,7 +174,7 @@ export function Keyscan({ limits, localMedia, send }: {
           </div>
         </details>
         {correction && result && <div className="actions">
-          <button type="button" onClick={() => { setCorrection(undefined); setCopyFeedback(""); }}>Volver al análisis de audio</button>
+          <button type="button" onClick={() => { setCorrection(undefined); setSelectedKey(undefined); setCopyFeedback(""); }}>Volver al análisis de audio</button>
         </div>}
         {result?.tempo?.varies && <p>El pulso detectado no se repite con la misma claridad en todos los fragmentos.</p>}
         {result?.keyVaries && <p>Distintas partes del audio apuntan a tonalidades diferentes.</p>}

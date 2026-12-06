@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- Si los perfiles tonales discrepan, KEYSCAN marca el veredicto como orientativo y permite escoger los candidatos de cada método. Una regresión sintética comprueba que Fa♯ mayor se conserve como alternativa frente a La♭ menor. El MP3 de Fashion Mood sigue sin estar disponible para una comprobación local.
+
 - El informe tonal muestra los perfiles Krumhansl–Kessler y Temperley, la comparación por fragmentos y la nota grave dominante. Separa el candidato más repetido del veredicto ponderado. La suite de 11 pruebas cubre el desglose y el veredicto sobre una progresión sintética de fa sostenido mayor.
 
 - KEYSCAN compara el pulso y la tonalidad entre fragmentos. La suite de diez pruebas incluye cambios de tempo, pulsos concurrentes 3:2 y discrepancia tonal entre dos secciones. La precisión sobre Fashion Mood y un corpus anotado de música real sigue por medir.
