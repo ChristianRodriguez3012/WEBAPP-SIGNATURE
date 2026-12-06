@@ -15,9 +15,10 @@ const profiles = {
 export type MusicalKey = { root: number; mode: keyof typeof profiles };
 type Stability = "clara" | "orientativa";
 export type MusicAnalysis = {
-  tempo: { bpm: number; stability: Stability; alternateBpm?: number } | null;
+  tempo: { bpm: number; stability: Stability; alternateBpm?: number; varies?: boolean } | null;
   key: (MusicalKey & { stability: Stability }) | null;
   alternateKey: MusicalKey | null;
+  keyVaries?: boolean;
   chroma: number[];
   secondsAnalyzed: number;
 };
@@ -106,7 +107,12 @@ class Spectrum {
 
 function sampleRegions(samples: Float32Array): Float32Array[] {
   const window = analysisSampleRate * 36;
-  if (samples.length <= window * 3) return [samples];
+  if (samples.length <= window * 3) {
+    const count = Math.ceil(samples.length / window);
+    return Array.from({ length: count }, (_, index) => samples.subarray(
+      Math.floor(samples.length * index / count), Math.floor(samples.length * (index + 1) / count),
+    ));
+  }
   const middle = Math.floor((samples.length - window) / 2);
   return [samples.subarray(0, window), samples.subarray(middle, middle + window), samples.subarray(-window)];
 }
@@ -173,9 +179,10 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
   const shortLag = Math.ceil(rate * 60 / 215);
   const longLag = Math.ceil(rate * 60 / 48);
   const correlations = new Float64Array(longLag * 3 + 1);
+  const localCorrelations = pulses.map(() => new Float64Array(correlations.length));
   for (let lag = shortLag - 1; lag < correlations.length; lag++) {
     let sum = 0;
-    for (const { values } of pulses) {
+    for (const [index, { values }] of pulses.entries()) {
       let ab = 0, aa = 0, bb = 0;
       for (let i = 0; i + lag < values.length; i++) {
         const a = values[i], b = values[i + lag];
@@ -183,7 +190,11 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
         aa += a * a;
         bb += b * b;
       }
-      if (aa && bb) sum += ab / Math.sqrt(aa * bb);
+      if (aa && bb) {
+        const strength = ab / Math.sqrt(aa * bb);
+        localCorrelations[index][lag] = strength;
+        sum += strength;
+      }
     }
     correlations[lag] = sum / pulses.length;
   }
@@ -197,24 +208,23 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
       - 0.12 * Math.abs(Math.log2(bpm / 112));
     if (score > bestScore) { bestLag = lag; bestScore = score; }
   }
-  if (bestLag) {
-    // Alternating kick and snare often make a two-beat period stronger than the beat itself.
-    // Prefer the faster reading only when the shorter period has its own clear evidence.
-    const half = Math.round(bestLag / 2);
-    if (rate * 60 / half <= 176 && rate * 60 / bestLag < 88 && half >= shortLag) {
-      let faster = half;
-      for (let lag = half - 1; lag <= half + 1; lag++) {
-        if (correlations[lag] > correlations[faster]) faster = lag;
-      }
-      if (correlations[faster] >= Math.max(0.25, correlations[bestLag] * 0.58)) bestLag = faster;
+  // Alternating kick and snare often make a two-beat period stronger than the beat itself.
+  function resolveHalfTime(lag: number, values: Float64Array) {
+    const half = Math.round(lag / 2);
+    if (half < shortLag || rate * 60 / half > 176 || rate * 60 / lag >= 88) return lag;
+    let faster = half;
+    for (let candidate = half - 1; candidate <= half + 1; candidate++) {
+      if (values[candidate] > values[faster]) faster = candidate;
     }
+    return values[faster] >= Math.max(0.25, values[lag] * 0.58) ? faster : lag;
   }
+  if (bestLag) bestLag = resolveHalfTime(bestLag, correlations);
   const center = correlations[bestLag];
   if (!bestLag || center < 0.15 ||
       center - Math.max(correlations[bestLag - 5] || 0, correlations[bestLag + 5] || 0) < 0.055) return null;
 
-  function refine(lag: number) {
-    const left = correlations[lag - 1], middle = correlations[lag], right = correlations[lag + 1];
+  function refine(lag: number, curveValues = correlations) {
+    const left = curveValues[lag - 1], middle = curveValues[lag], right = curveValues[lag + 1];
     const curve = left - 2 * middle + right;
     const offset = curve < 0 ? 0.5 * (left - right) / curve : 0;
     return Math.round(600 * rate / (lag + offset)) / 10;
@@ -223,6 +233,7 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
   // A competing 3:2 pulse needs its own onset peak and a repeat at twice its period.
   let alternative = 0;
   let alternativeStrength = 0;
+  let alternativeCurve = correlations;
   for (const ratio of [2 / 3, 3 / 2]) {
     const expected = Math.round(bestLag * ratio);
     for (let lag = Math.max(shortLag, expected - 2); lag <= Math.min(longLag, expected + 2); lag++) {
@@ -232,10 +243,34 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
       if (strength > alternativeStrength) { alternative = lag; alternativeStrength = strength; }
     }
   }
+  const consistentPulse = localCorrelations.every(segment =>
+    Math.max(segment[bestLag - 1], segment[bestLag], segment[bestLag + 1]) >= 0.2);
+  const bpm = refine(bestLag);
+  // If the shared pulse is absent from a section, look for a repeat confined to it.
+  if (!consistentPulse && !alternative) {
+    for (const segment of localCorrelations) {
+      if (Math.max(segment[bestLag - 1], segment[bestLag], segment[bestLag + 1]) >= 0.2) continue;
+      for (let lag = shortLag; lag <= longLag; lag++) {
+        const ratio = bestLag / lag;
+        if ([0.5, 1, 2].some(value => Math.abs(ratio / value - 1) < 0.04)) continue;
+        const strength = segment[lag];
+        if (strength < Math.max(0.3, segment[lag - 1], segment[lag + 1])) continue;
+        if (Math.max(segment[2 * lag - 1], segment[2 * lag], segment[2 * lag + 1]) < 0.25) continue;
+        const score = strength + 0.27 * segment[2 * lag] + 0.11 * segment[3 * lag]
+          - 0.12 * Math.abs(Math.log2(rate * 60 / (112 * lag)));
+        if (score > alternativeStrength) {
+          alternative = lag;
+          alternativeStrength = score;
+          alternativeCurve = segment;
+        }
+      }
+    }
+  }
   return {
-    bpm: refine(bestLag),
-    stability: center >= 0.4 && !alternative ? "clara" : "orientativa",
-    ...(alternative && { alternateBpm: refine(alternative) }),
+    bpm,
+    stability: center >= 0.4 && !alternative && consistentPulse ? "clara" : "orientativa",
+    ...(alternative && { alternateBpm: refine(resolveHalfTime(alternative, alternativeCurve), alternativeCurve) }),
+    ...(!consistentPulse && { varies: true }),
   };
 }
 
@@ -251,7 +286,14 @@ function correlation(vector: number[], profile: number[], root: number) {
   return xx ? xy / Math.sqrt(xx * yy) : 0;
 }
 
-function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "alternateKey" | "chroma"> {
+function scoreKeys(chroma: number[], bass: number[]) {
+  const bassPeak = Math.max(...bass) || 1;
+  return (["major", "minor"] as const).flatMap(mode => notes.map((_, root) => ({
+    root, mode, score: correlation(chroma, profiles[mode], root) + 0.24 * bass[root] / bassPeak,
+  }))).sort((a, b) => b.score - a.score);
+}
+
+function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "alternateKey" | "chroma" | "keyVaries"> {
   const size = 4096;
   const spectrum = new Spectrum(size);
   const chroma = Array<number>(12).fill(0);
@@ -262,7 +304,11 @@ function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "altern
   let tonalFrames = 0;
   let totalFrames = 0;
 
+  const regionalKeys: MusicalKey[] = [];
   for (const region of regions) {
+    const regionalChroma = Array<number>(12).fill(0);
+    const regionalBass = Array<number>(12).fill(0);
+    let regionalFrames = 0;
     for (let offset = 0; offset + size <= region.length; offset += 2048) {
       const power = spectrum.transform(region, offset);
       let total = 0;
@@ -301,29 +347,39 @@ function detectKey(regions: Float32Array[]): Pick<MusicAnalysis, "key" | "altern
         }
       }
       if (peakEnergy / total < 0.16 || frameSum === 0) continue;
-      tonalFrames++;
+      regionalFrames++;
       for (let pitch = 0; pitch < 12; pitch++) {
-        chroma[pitch] += frame[pitch] / frameSum;
-        if (bassSum) bass[pitch] += lower[pitch] / bassSum;
+        regionalChroma[pitch] += frame[pitch] / frameSum;
+        if (bassSum) regionalBass[pitch] += lower[pitch] / bassSum;
       }
+    }
+    tonalFrames += regionalFrames;
+    for (let pitch = 0; pitch < 12; pitch++) {
+      chroma[pitch] += regionalChroma[pitch];
+      bass[pitch] += regionalBass[pitch];
+    }
+    const regionalPeak = Math.max(...regionalChroma);
+    if (regionalFrames < 12 || regionalChroma.filter(value => value > regionalPeak * 0.12).length < 3) continue;
+    const [first, runnerUp] = scoreKeys(regionalChroma, regionalBass);
+    if (first.score >= 0.6 && first.score - runnerUp.score >= 0.09) {
+      regionalKeys.push({ root: first.root, mode: first.mode });
     }
   }
 
   const maximum = Math.max(...chroma);
   if (tonalFrames < Math.max(8, totalFrames * 0.18) || !maximum) return { key: null, alternateKey: null, chroma: [] };
   const normalized = chroma.map(value => Math.round(value / maximum * 100) / 100);
-  const bassPeak = Math.max(...bass) || 1;
-  const candidates = (["major", "minor"] as const).flatMap(mode => notes.map((_, root) => ({
-    root, mode, score: correlation(chroma, profiles[mode], root) + 0.24 * bass[root] / bassPeak,
-  }))).sort((a, b) => b.score - a.score);
-  const [best, second] = candidates;
+  const [best, second] = scoreKeys(chroma, bass);
   if (best.score < 0.53 || chroma.filter(value => value >= maximum * 0.12).length < 3) {
     return { key: null, alternateKey: null, chroma: normalized };
   }
   const gap = best.score - second.score;
+  const keyVaries = new Set(regionalKeys.map(keyTag)).size > 1;
+  const regionalAlternative = keyVaries ? regionalKeys.find(key => keyTag(key) !== keyTag(best)) : undefined;
   return {
-    key: { root: best.root, mode: best.mode, stability: gap >= 0.11 ? "clara" : "orientativa" },
-    alternateKey: gap < 0.16 ? { root: second.root, mode: second.mode } : null,
+    key: { root: best.root, mode: best.mode, stability: gap >= 0.11 && !keyVaries ? "clara" : "orientativa" },
+    alternateKey: regionalAlternative ?? (gap < 0.16 ? { root: second.root, mode: second.mode } : null),
+    keyVaries,
     chroma: normalized,
   };
 }

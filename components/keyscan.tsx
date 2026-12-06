@@ -151,6 +151,8 @@ export function Keyscan({ limits, localMedia, send }: {
         {correction && result && <div className="actions">
           <button type="button" onClick={() => { setCorrection(undefined); setCopyFeedback(""); }}>Volver al análisis de audio</button>
         </div>}
+        {result?.tempo?.varies && <p>El pulso detectado no se repite con la misma claridad en todos los fragmentos.</p>}
+        {result?.keyVaries && <p>Distintas partes del audio apuntan a tonalidades diferentes.</p>}
         {tempo === null && !key && <p>Prueba con un fragmento que tenga percusión o una progresión armónica más definida.</p>}
         <div className="actions">
           <button type="button" disabled={tempo === null} onClick={() => copy(String(tempo))}>Copiar BPM</button>

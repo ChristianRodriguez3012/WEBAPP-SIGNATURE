@@ -99,3 +99,30 @@ test("extracts explicit BPM and key, including decimal tempo, from a beat filena
   assert.equal(extractName("Pulso 2026.wav").bpm, "");
   assert.equal(extractName("Pulso 808bpm.wav").bpm, "");
 });
+
+test("flags a clear tonal disagreement between sections of a track", () => {
+  const first = loop(108, [[45, 57, 60, 64], [41, 57, 60, 65], [38, 57, 62, 65], [40, 56, 59, 64]]);
+  const second = loop(108, [[54, 66, 70, 73], [47, 59, 63, 66], [49, 61, 65, 68], [54, 66, 70, 73]]);
+  const samples = new Float32Array(first.length + second.length);
+  samples.set(first);
+  samples.set(second, first.length);
+  const result = analyzeMusic(samples);
+  assert.equal(result.secondsAnalyzed, 44);
+  assert.equal(result.keyVaries, true);
+  assert.equal(result.key.stability, "orientativa");
+  assert.ok(result.alternateKey);
+  assert.ok(Math.abs(result.tempo.bpm - 108) < 1);
+});
+
+test("downgrades a tempo that only repeats clearly in one section", () => {
+  const first = loop(96, [[]]);
+  const second = loop(136, [[]]);
+  const samples = new Float32Array(first.length + second.length);
+  samples.set(first);
+  samples.set(second, first.length);
+  const result = analyzeMusic(samples);
+  assert.equal(result.tempo.stability, "orientativa");
+  assert.equal(result.tempo.varies, true);
+  const candidates = [result.tempo.bpm, result.tempo.alternateBpm];
+  assert.ok([96, 136].every(expected => candidates.some(candidate => Math.abs(candidate - expected) < 1)), JSON.stringify(result.tempo));
+});

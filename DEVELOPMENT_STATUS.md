@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- KEYSCAN compara el pulso y la tonalidad entre fragmentos. La suite de diez pruebas incluye cambios de tempo, pulsos concurrentes 3:2 y discrepancia tonal entre dos secciones. La precisión sobre Fashion Mood y un corpus anotado de música real sigue por medir.
+
 - KEYSCAN extrae BPM y tonalidad explícitos al cargar el archivo y avisa si el audio difiere. Un patrón sintético con pulsos de 72 y 108 BPM comprobó la alternativa rítmica 3:2. Chromium verificó extracción inmediata, comparación y transferencia a DROPKIT.
 
 - KEYSCAN distingue el análisis de audio del nombre del archivo y permite corregir BPM o tonalidad antes de copiar o transferir a DROPKIT. Se validó la discrepancia, la corrección parcial y la procedencia con un archivo sintético en Chromium. El MP3 de la captura original no estaba disponible para reproducir la estimación.
