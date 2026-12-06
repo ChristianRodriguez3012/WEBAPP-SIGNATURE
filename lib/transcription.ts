@@ -1,10 +1,10 @@
-import { lyricLanguages } from "./lyrics";
+import { cleanLrc, lyricLanguages, parseLyrics } from "./lyrics";
 import { transcriptionLabels } from "./fields";
 import { geminiRequest, ProviderError, structuredFields } from "./gemini";
 
 const google = "https://generativelanguage.googleapis.com";
 
-export async function transcribe(key: string, file: File, mime: string, language: keyof typeof lyricLanguages = "auto") {
+export async function transcribe(key: string, file: File, mime: string, language: keyof typeof lyricLanguages = "auto", precision: "line" | "word" = "word") {
   const upload = await geminiRequest(key, "/upload/v1beta/files", {
     method: "POST",
     headers: {
@@ -47,10 +47,21 @@ export async function transcribe(key: string, file: File, mime: string, language
     if (info?.state !== "ACTIVE" || typeof info.uri !== "string" || !info.uri.startsWith(google + "/")) {
       throw new ProviderError("Gemini no pudo preparar el audio. Reintenta.");
     }
+    const lineOnly = precision === "line";
+    const timing = lineOnly
+      ? "En lrc escribe cada línea como [mm:ss.xx]Texto, sin marcas por palabra. Si no hay letra, deja lrc vacío."
+      : "Devuelve el texto completo en lyrics. En lrc precede cada línea por [mm:ss.xx] y, cuando puedas estimarlo, cada palabra por <mm:ss.xx>. Si no hay letra, deja lyrics y lrc vacíos.";
+    const labels = lineOnly
+      ? { lrc: transcriptionLabels.lrc, language: transcriptionLabels.language, notes: transcriptionLabels.notes }
+      : transcriptionLabels;
     values = await structuredFields(key, process.env.GEMINI_TRANSCRIPTION_MODEL || "gemini-3.8-flash", [
       { fileData: { mimeType: mime, fileUri: info.uri } },
-      { text: `Transcribe solo palabras audibles en el idioma original. Idioma esperado: ${lyricLanguages[language]}. En lyrics devuelve el texto completo. En lrc empieza cada línea con [mm:ss.xx] y, cuando puedas estimarlo a partir del audio, precede cada palabra por <mm:ss.xx>. Ejemplo: [00:10.00]<00:10.00>Hola <00:10.40>mundo. Usa tiempos absolutos desde el inicio del archivo y en orden. Si solo puedes estimar la línea, devuelve solo su marca. Indica límites en notes. Si no hay letra, deja lyrics y lrc vacíos.` },
-    ], transcriptionLabels, 48000);
+      { text: `Transcribe solo palabras audibles en el idioma original. Idioma esperado: ${lyricLanguages[language]}. ${timing} Usa tiempos absolutos desde el inicio del audio y en orden. Indica los límites en notes.` },
+    ], labels, 48000);
+    if (lineOnly) {
+      values.lrc = cleanLrc(values.lrc);
+      values.lyrics = parseLyrics(values.lrc, values.lrc).map(line => line.words.map(word => word.text).join("")).join("\n");
+    }
   } finally {
     try {
       await geminiRequest(key, path, { method: "DELETE" }, 5000);

@@ -27,7 +27,8 @@ export async function POST(request: Request) {
       const mime = await transcriptionMime(audio, limits.duration);
       const selected = form.get("language");
       const language = typeof selected === "string" && Object.hasOwn(lyricLanguages, selected) ? selected as keyof typeof lyricLanguages : "auto";
-      return Response.json(await transcribe(key, audio, mime, language));
+      const precision = form.get("precision") === "line" ? "line" : "word";
+      return Response.json(await transcribe(key, audio, mime, language, precision));
     }
 
     const { action, text, aspect } = await request.json();

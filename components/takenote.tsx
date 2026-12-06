@@ -15,6 +15,7 @@ export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof d
   const [duration, setDuration] = useState(0);
   const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
   const [consent, setConsent] = useState(false);
+  const [precision, setPrecision] = useState("line");
   const [language, setLanguage] = useState("auto");
   const [mode, setMode] = useState<"lyrics" | "edit" | "notes">("lyrics");
   const [time, setTime] = useState(0);
@@ -76,6 +77,7 @@ export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof d
     } else form.set("audio", audio);
     form.set("consent", "yes");
     form.set("language", language);
+    form.set("precision", precision);
     const result: { values: Fields; notice: string } = await (await request("ai", form)).json();
     if (result.values.lyrics.trim()) {
       setValues(result.values);
@@ -100,6 +102,9 @@ export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof d
           {Object.entries(lyricLanguages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></Field>
         {geminiReady ? <>
+          <Field label="Sincronización"><select disabled={job.busy} value={precision} onChange={event => setPrecision(event.target.value)}>
+            <option value="line">Por línea · menos marcas</option><option value="word">Por palabra · más detalle</option>
+          </select></Field>
           <label className="check"><input type="checkbox" disabled={job.busy || !audio} checked={consent} onChange={event => setConsent(event.target.checked)} />
             Autorizo enviar a Gemini el audio de transcripción{audio && audio.size > limits.transcription * MiB ? " como copia ligera creada en mi equipo" : ""}.</label>
           <button className="primary" disabled={job.busy || !audio || !consent}
