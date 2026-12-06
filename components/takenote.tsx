@@ -81,15 +81,13 @@ export function Takenote({ limits, geminiReady }: { limits: typeof defaults; gem
 
   return <div className="takenote-layout">
     <div className="stack">
-      <Panel title="Audio de origen">
+      <Panel title="Transcribir un audio">
         <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={changeAudio} />
         {audioUrl && <div className="transport">
           <audio src={audioUrl} controls ref={player} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
             onSeeking={() => playback?.pauseMonitor()} onSeeked={event => setTime(event.currentTarget.currentTime)} />
           <span className="timecode">{formatMark(time)}</span>
         </div>}
-      </Panel>
-      <Panel title="Transcripción">
         <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value)}>
           {Object.entries(lyricLanguages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></Field>

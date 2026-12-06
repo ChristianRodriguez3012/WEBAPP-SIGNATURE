@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Channel } from "./channel";
 import { download, request } from "../lib/client-media";
 import { Chips, GeminiSetup, Review } from "./studio-ui";
@@ -10,6 +10,7 @@ import type { Fields } from "../lib/fields";
 import { Field, Panel, Status, useJob } from "./common";
 
 export function IndexTool({ imported, youtubeReady }: { imported: Fields; youtubeReady: boolean }) {
+  const editor = useRef<HTMLDetailsElement>(null);
   const [entries, setEntries] = useState<CatalogEntry[]>([]);
   const [draft, setDraft] = useState(blankEntry);
   const [editing, setEditing] = useState<CatalogEntry>();
@@ -52,6 +53,7 @@ export function IndexTool({ imported, youtubeReady }: { imported: Fields; youtub
     setEntries(saved);
     setDraft(blankEntry);
     setEditing(undefined);
+    if (editor.current) editor.current.open = false;
   }
   const filtered = entries.filter(entry => (!filter || entry.status === filter) &&
     (entry.title + " " + entry.genre).toLocaleLowerCase().includes(search.toLocaleLowerCase()));
@@ -61,8 +63,10 @@ export function IndexTool({ imported, youtubeReady }: { imported: Fields; youtub
     <details className="panel disclosure">
       <summary>Catálogo local de beats y borradores</summary>
       <p>Organiza aquí temas que aún no has subido o quieres anotar. El canal conectado se muestra arriba.</p>
+      {storageError && <p className="error" role="alert">{storageError}</p>}
       <div className="columns">
-    <Panel title={editing ? "Editar registro" : "Nuevo registro"}>
+    <details className="panel disclosure" ref={editor}>
+      <summary>{editing ? "Editar registro" : "Añadir un beat"}</summary>
       {Object.entries({ title: "Título", genre: "Género", url: "URL de YouTube" }).map(([key, label]) =>
         <Field key={key} label={label}><input value={draft[key as keyof typeof blankEntry]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></Field>)}
       <Field label="Estado"><select value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}>
@@ -72,9 +76,7 @@ export function IndexTool({ imported, youtubeReady }: { imported: Fields; youtub
         <button disabled={!imported.title} onClick={() => setDraft({ ...draft, title: imported.title, genre: imported.genre })}>Importar de DROPKIT</button>
         {editing && <button onClick={() => { setDraft(blankEntry); setEditing(undefined); }}>Cancelar edición</button>}
       </div>
-      <Status {...job} />
-      {storageError && <p className="error" role="alert">{storageError}</p>}
-    </Panel>
+    </details>
     <Panel title="Colección local">
       <div className="row">
         <Field label="Buscar"><input value={search} onChange={event => setSearch(event.target.value)} /></Field>
@@ -85,8 +87,9 @@ export function IndexTool({ imported, youtubeReady }: { imported: Fields; youtub
       </div>
       {filtered.length ? <ul className="records">{filtered.map(entry => <li key={entry.id}>
         <div><strong>{entry.title}</strong><small>{[entry.genre, entry.status].filter(Boolean).join(" · ")}</small></div>
-        <button onClick={() => { setEditing(entry); setDraft(entry); }}>Editar</button>
+        <button onClick={() => { setEditing(entry); setDraft(entry); if (editor.current) editor.current.open = true; }}>Editar</button>
       </li>)}</ul> : <p>{entries.length ? "No hay resultados para estos filtros." : "Aún no hay registros."}</p>}
+      <details className="disclosure"><summary>Copia de seguridad del catálogo</summary>
       <button onClick={() => download(new Blob([JSON.stringify(entries)], { type: "application/json" }), "signature-index.json")}>Exportar JSON</button>
       <Field label="Importar JSON al catálogo"><input type="file" accept=".json" disabled={job.busy} onChange={event => {
         const file = event.target.files?.[0];
@@ -105,9 +108,11 @@ export function IndexTool({ imported, youtubeReady }: { imported: Fields; youtub
           return "Registros importados: " + added + ". Registros ya existentes: " + (incoming.length - added) + ".";
         });
       }} /></Field>
+      </details>
       <p>Guardado en este navegador. Las publicaciones se registran manualmente.</p>
     </Panel>
       </div>
+      <Status {...job} />
     </details>
   </div>;
 }
@@ -187,7 +192,9 @@ export function Dealpack({ limits, imported, geminiReady, localMedia }: {
           {tiers.map(item => <button className="plan" key={item.name} type="button" aria-pressed={fields.kind === item.name}
             onClick={() => set("kind", item.name)}><strong>{item.name}</strong><small>{item.hint}</small></button>)}
         </div>
-        <Field label="Tipo de licencia"><input value={fields.kind} onChange={event => set("kind", event.target.value)} /></Field>
+        <details className="disclosure"><summary>Usar un tipo de licencia propio</summary>
+          <Field label="Tipo de licencia"><input value={fields.kind} onChange={event => set("kind", event.target.value)} /></Field>
+        </details>
         <button disabled={!imported.title} onClick={() => set("beat", imported.title)}>Usar beat de DROPKIT</button>
         <div className="row">
           <Field label="Beat"><input maxLength={250} value={fields.beat} onChange={event => set("beat", event.target.value)} /></Field>
@@ -212,7 +219,9 @@ export function Dealpack({ limits, imported, geminiReady, localMedia }: {
         {tier && <div className="chips">{tier.topics.map(topic => <button key={topic}
           onClick={() => set("terms", fields.terms + (fields.terms ? "\n\n" : "") + topic + ": ")}>+ {topic}</button>)}</div>}
         <Field label="Términos proporcionados por ti"><textarea rows={7} maxLength={12000} value={fields.terms} onChange={event => set("terms", event.target.value)} /></Field>
-        <Field label="Créditos"><textarea rows={3} maxLength={5000} value={fields.credits} onChange={event => set("credits", event.target.value)} /></Field>
+        <details className="disclosure"><summary>Añadir créditos</summary>
+          <Field label="Créditos"><textarea rows={3} maxLength={5000} value={fields.credits} onChange={event => set("credits", event.target.value)} /></Field>
+        </details>
       </Panel>
     </div>
     <Panel title="Armar paquete">

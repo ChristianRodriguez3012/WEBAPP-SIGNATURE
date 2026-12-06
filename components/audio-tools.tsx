@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { basename, download, media } from "../lib/client-media";
 import { emptyFields, metadataLabels, type Fields } from "../lib/fields";
 import type { defaults } from "../lib/limits";
-import { CoverPlaceholder } from "./studio-ui";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 
 type Limits = typeof defaults;
@@ -19,21 +18,24 @@ export function Stamp({ limits, imported, coverFromSleeve }: { limits: Limits; i
   const coverUrl = useBlobUrl(cover);
   return <div className="columns">
     <Panel title="Archivo y portada">
-      <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}>{coverUrl ? <img src={coverUrl} alt="Portada para las etiquetas" /> :
-        <CoverPlaceholder label="Sin portada" />}</div>
       <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={setAudio} />
+      {coverUrl && <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}><img src={coverUrl} alt="Portada para las etiquetas" /></div>}
+      <details className="disclosure"><summary>Añadir portada y ver formatos</summary>
       <FilePicker label="Seleccionar portada" kind="image" limit={limits.image} file={cover} disabled={job.busy} onFile={setCover} />
       <button disabled={!coverFromSleeve || job.busy} onClick={() => setCover(coverFromSleeve)}>Usar portada de SLEEVE</button>
       <p>{wav ? "WAV PCM: título, productor y género. BPM, tonalidad y referencia de portada se guardan en JSON." :
         "MP3: título, productor, género, BPM, tonalidad y portada mediante ID3v2.3."}</p>
       <p>La copia usa el sufijo «-stamp». Los datos adjuntos se guardan como archivos aparte.</p>
+      </details>
       <Status {...job} />
     </Panel>
     <Panel title="Ficha de etiquetas">
       <header className="track-facts"><div><small>{wav ? "WAV PCM" : "ID3 · MP3"}</small><h3>{values.title || audio?.name || "Tu siguiente beat"}</h3></div>
         {values.genre && <span>{values.genre}</span>}</header>
       <button disabled={!imported.title} onClick={() => setValues({ ...values, ...imported })}>Importar de DROPKIT</button>
-      <CodeFields labels={stampLabels} values={values} update={setValues} />
+      <details className="disclosure"><summary>Editar etiquetas</summary>
+        <CodeFields labels={stampLabels} values={values} update={setValues} />
+      </details>
       <div className="actions">
         <button className="primary" disabled={job.busy} onClick={() => job.run("Escribiendo etiquetas…", async () => {
           if (!audio) throw new Error("Selecciona un WAV o MP3.");
@@ -109,18 +111,18 @@ export function Level({ limits }: { limits: Limits }) {
   const original = useBlobUrl(audio);
   const output = useBlobUrl(render?.blob);
   return <div className="columns">
-    <Panel title="Medición EBU R128">
+    <Panel title="Medir volumen y picos">
       <FilePicker label="Seleccionar WAV" kind="wav" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={file => {
         setAudio(file); setMetrics(undefined); setRender(undefined);
       }} />
-      <button disabled={job.busy} onClick={() => job.run("Midiendo WAV…", async () => {
+      <button className="primary" disabled={job.busy || !audio} onClick={() => job.run("Midiendo WAV…", async () => {
         if (!audio) throw new Error("Selecciona un WAV PCM mono o estéreo.");
         setMetrics(await (await media("measure", audio)).json());
       })}>Analizar WAV</button>
-      <LoudnessChart series={metrics?.series} />
+      {metrics && <><LoudnessChart series={metrics.series} />
       <dl className="meters">{measurements.map(([label, key, unit]) => <div key={key}>
         <dt>{label}</dt><dd>{metrics?.[key] == null ? "—" : metrics[key].toFixed(1) + " " + unit}</dd>
-      </div>)}</dl>
+      </div>)}</dl></>}
       {metrics && metrics.short === null && <p>La ventana final es silenciosa o el WAV dura menos de 3 segundos.</p>}
       {metrics?.fullScale && <p className="error">El pico de muestra alcanza escala completa. Revisa posible clipping.</p>}
       <Status {...job} />
@@ -132,12 +134,14 @@ export function Level({ limits }: { limits: Limits }) {
         if (next !== "custom") { setTarget("-14"); setCeiling(next === "antian" ? "-2" : "-1"); }
       }}><option value="base">Base · −14 LUFS / −1 dBTP</option><option value="antian">Antian experimental · techo −2 dBTP</option>
         <option value="custom">Personalizado</option></select></Field>
-      <div className="row">
+      {profile === "custom" && <div className="row">
         <Field label="Objetivo LUFS"><input type="number" min="-36" max="-2" step="0.1" value={target} onChange={event => { setTarget(event.target.value); setProfile("custom"); }} /></Field>
         <Field label="Techo dBTP"><input type="number" min="-12" max="0" step="0.1" value={ceiling} onChange={event => { setCeiling(event.target.value); setProfile("custom"); }} /></Field>
-      </div>
+      </div>}
+      <details className="disclosure"><summary>Qué mide LEVEL</summary>
       <p>LUFS indica qué tan fuerte se percibe el tema. El techo dBTP limita el pico al exportar.</p>
       <p>Ganancia fija, limitada por el techo de pico verdadero. La sonoridad final puede quedar por debajo del objetivo. La reproducción depende de la plataforma y del contexto.</p>
+      </details>
       <div className="actions">
         <button className="primary" disabled={job.busy} onClick={() => job.run("Generando WAV de 24 bits…", async () => {
           if (!audio) throw new Error("Selecciona un WAV PCM.");

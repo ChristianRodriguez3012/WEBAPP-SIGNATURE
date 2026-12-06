@@ -61,10 +61,6 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
         </div>
       </Panel>}
       <Panel title="Composición del video">
-        <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}>
-          {currentVideo && videoUrl ? <video src={videoUrl} poster={coverUrl || undefined} controls preload="metadata" aria-label="Vista previa del MP4" /> :
-            coverUrl ? <img src={coverUrl} alt="Portada del video" /> : <CoverPlaceholder label="Sin portada" />}
-        </div>
         <div className="row">
           <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio}
             disabled={renderJob.busy || nameJob.busy} onFile={selectAudio} />
@@ -74,10 +70,10 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
           <button disabled={renderJob.busy || !coverFromSleeve} onClick={() => setCover(coverFromSleeve)}>Usar portada de SLEEVE</button>
           <button onClick={() => openSleeve(data)}>Crear en SLEEVE ↗</button>
         </div>
-        <div className="render-bar">
-          <div><strong>MP4 para YouTube</strong><small>H.264 · AAC-LC · 48 kHz · 384 kb/s estéreo</small></div>
-          <Chips options={["1080p", "720p"]} value={quality + "p"} onSelect={value => setQuality(value.slice(0, -1))} />
-        </div>
+        {(coverUrl || currentVideo) && <div className="cover-preview video-frame" data-loaded={Boolean(coverUrl)}>
+          {currentVideo && videoUrl ? <video src={videoUrl} poster={coverUrl || undefined} controls preload="metadata" aria-label="Vista previa del MP4" /> :
+            coverUrl ? <img src={coverUrl} alt="Portada del video" /> : <CoverPlaceholder label="Sin portada" />}
+        </div>}
         <div className="actions">
           <button className="primary" disabled={renderJob.busy || !audio || !cover} onClick={() => renderJob.run("Renderizando video y codificando audio…", async () => {
             if (!audio || !cover) throw new Error("Selecciona audio y portada.");
@@ -86,6 +82,11 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
           })}>Renderizar MP4</button>
           {video && <button onClick={() => download(video.blob, video.name)}>{currentVideo ? "Descargar MP4" : "Descargar el MP4 anterior"}</button>}
         </div>
+        <details className="disclosure">
+          <summary>Calidad de video · {quality}p</summary>
+          <Chips options={["1080p", "720p"]} value={quality + "p"} onSelect={value => setQuality(value.slice(0, -1))} />
+          <small>H.264 · AAC-LC · 48 kHz · 384 kb/s estéreo</small>
+        </details>
         <Status {...renderJob} />
       </Panel>
       <Panel title="Ficha del beat">
@@ -109,7 +110,7 @@ export function Dropkit({ limits, share, coverFromSleeve, geminiReady, openSleev
         <Status {...nameJob} />
       </Panel>
     </div>
-    <Panel title="Preparar publicación">
+    <Panel title="Texto para YouTube">
       {data.title || outputs.title ? <div className="launch-preview">
         <strong>{outputs.title || data.title}</strong>
         {outputs.description && <small>{outputs.description}</small>}
@@ -158,7 +159,7 @@ export function Sleeve({ imported, incoming, geminiReady, shareCover }: { import
 
   return <div className="release-layout sleeve-layout">
     <div className="stack">
-      <Panel title="Brief de portada">
+      <Panel title="Idea para la portada">
         <Field label="Tomar el nombre de un WAV o MP3"><input type="file" accept=".wav,.mp3" disabled={job.busy} onChange={event => {
           const name = event.currentTarget.files?.[0]?.name;
           event.currentTarget.value = "";
@@ -167,6 +168,7 @@ export function Sleeve({ imported, incoming, geminiReady, shareCover }: { import
         {inputName && <small>Nombre leído: {inputName}. El audio permanece en tu equipo.</small>}
         <div className="actions"><button disabled={!imported.title || job.busy} onClick={() => seed(imported)}>Importar ficha de DROPKIT</button></div>
         <Field label="Nombre del beat"><input value={beat.title} onChange={event => setBeat({ ...beat, title: event.target.value })} /></Field>
+        <details className="disclosure"><summary>Referencias, género y detalles del beat</summary>
         <Chips options={["Dirección artística", "Retrato híbrido"]} value={direction} onSelect={setDirection} />
         <div className="row">{refs.map((reference, index) => <Field key={index} label={"Artista de referencia " + (index + 1)}>
           <input value={reference} onChange={event => setRefs(refs.map((item, position) => position === index ? event.target.value : item))}
@@ -181,6 +183,7 @@ export function Sleeve({ imported, incoming, geminiReady, shareCover }: { import
         <Field label="Clima visual"><input placeholder="Ej. de madrugada, con luces frías" value={values.mood}
           onChange={event => setValues({ ...values, mood: event.target.value })} /></Field>
         <Chips options={moods} value={values.mood} onSelect={mood => setValues({ ...values, mood })} />
+        </details>
       </Panel>
       <Panel title="Dirección visual">
         <div className="actions">
@@ -199,7 +202,9 @@ export function Sleeve({ imported, incoming, geminiReady, shareCover }: { import
             ].filter(Boolean).join(" ") });
           }}>Preparar prompt con mis datos</button>
         </div>
-        <CodeFields labels={sleeveLabels} values={values} update={setValues} readOnly={job.busy} />
+        <details className="disclosure"><summary>{values.prompt.trim() ? "Revisar instrucciones de la portada" : "Escribir instrucciones para la portada"}</summary>
+          <CodeFields labels={sleeveLabels} values={values} update={setValues} readOnly={job.busy} />
+        </details>
       </Panel>
     </div>
     <Panel title="Lienzo de portada">

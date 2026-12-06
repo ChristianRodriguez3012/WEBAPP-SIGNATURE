@@ -49,7 +49,7 @@ export function Keyscan({ limits, localMedia, send }: {
     }
   }
 
-  return <div className="release-layout keyscan-layout">
+  return <div className={result ? "release-layout keyscan-layout has-analysis" : "release-layout keyscan-layout"}>
     <div className="stack">
       <Panel title="Analizar un beat">
         <FilePicker label="Audio para KEYSCAN" kind="audio" file={track?.file} disabled={job.busy}
@@ -64,24 +64,12 @@ export function Keyscan({ limits, localMedia, send }: {
           <button type="button" className="primary" disabled={!track || job.busy}
             onClick={() => job.run("Buscando pulso y tonalidad…", analyze)}>Analizar audio</button>
         </div>
-        <p>El análisis busca el pulso y las notas que dominan en el audio. Funciona sin API ni cuenta.</p>
-        {!localMedia && <p>Para archivos más largos o pesados, abre SIGNATURE en tu PC.</p>}
+        {!localMedia && <small>Para audios más largos o pesados, usa SIGNATURE en tu PC.</small>}
         <Status {...job} />
       </Panel>
-      {result?.chroma.length ? <Panel title="Perfil de notas">
-        <div className="keyscan-chroma" role="img" aria-label="Presencia relativa de cada nota">
-          {result.chroma.map((value, index) => (
-            <div key={notes[index]} className={index === key?.root ? "keyscan-tonic" : undefined}
-              title={notes[index] + " · " + Math.round(value * 100) + " de 100"}>
-              <span style={{ height: Math.max(3, value * 100) + "%" }} /><small>{notes[index]}</small>
-            </div>
-          ))}
-        </div>
-      </Panel> : null}
     </div>
 
-    <Panel title="BPM y tonalidad">
-      {result ? <>
+    {result && <Panel title="BPM y tonalidad">
         <dl className="keyscan-results">
           <div>
             <dt>Tempo</dt>
@@ -115,7 +103,16 @@ export function Keyscan({ limits, localMedia, send }: {
         </div>
         {copyFeedback && <p role="status">{copyFeedback}</p>}
         {track && track.duration > result.secondsAnalyzed + 1 && <p>Muestra analizada: {result.secondsAnalyzed} s repartidos en el archivo.</p>}
-      </> : <p>Selecciona un audio y pulsa «Analizar audio» para ver la estimación.</p>}
-    </Panel>
+      {result?.chroma.length ? <details className="disclosure"><summary>Ver perfil de notas</summary>
+        <div className="keyscan-chroma" role="img" aria-label="Presencia relativa de cada nota">
+          {result.chroma.map((value, index) => (
+            <div key={notes[index]} className={index === key?.root ? "keyscan-tonic" : undefined}
+              title={notes[index] + " · " + Math.round(value * 100) + " de 100"}>
+              <span style={{ height: Math.max(3, value * 100) + "%" }} /><small>{notes[index]}</small>
+            </div>
+          ))}
+        </div>
+      </details> : null}
+    </Panel>}
   </div>;
 }

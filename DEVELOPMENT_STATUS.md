@@ -1,6 +1,6 @@
 # Estado de desarrollo de SIGNATURE
 
-Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f69f94c`, que integró las iniciales en el trazo de los iconos. El bloque recuperado de esta sesión es KEYSCAN. Para volver a ejecutarlo, usa Node.js 24, `npm ci` y las instrucciones de [README.md](README.md).
+Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f69f94c`, que integró las iniciales en el trazo de los iconos. Tras recuperar KEYSCAN, se ajustaron la jerarquía de las herramientas y la navegación. Para volver a ejecutarlo, usa Node.js 24, `npm ci` y las instrucciones de [README.md](README.md).
 
 ## Funcionalidades implementadas
 
@@ -18,12 +18,16 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- En la revisión visual, Chromium comprobó el halo del icono activo, los fondos neutros y las ocho herramientas a 390 px. También se probaron edición de letra, borrador de YouTube, preparación de prompt, etiquetado MP3, edición del catálogo, exportación PDF, LEVEL y KEYSCAN.
+
 - En esta sesión se ejecutaron `node --test scripts/music-analysis.test.mjs`, `npm run typecheck` y `npm run build`. Los cinco casos del analizador cubren menor/mayor, pulso a mitad, atenuación, percusión, tono sostenido, silencio y duración mínima.
 - Chromium comprobó análisis WAV en el Worker sin solicitudes POST, Camelot, cambio de tempo, portapapeles, transferencia a DROPKIT y ancho móvil. La regresión del reproductor comprobó WAV/MP3, espectro, búsqueda y pausa mutua con TAKENOTE, LEVEL y MP4.
 - La ruta local con FFmpeg devolvió do mayor y aproximadamente 96 BPM para WAV estéreo en contrafase y para MP3 de 245 s en mono y estéreo. Los MP3 analizaron tres fragmentos, 108 s en total.
 - Las pruebas anteriores generaron MP4, WAV procesado, MP3 etiquetado, PDF, ZIP y LRC, y ejercitaron el catálogo. Las pruebas anteriores de respuestas de Gemini y OAuth usaron proveedores de prueba. La validación con cuentas reales sigue pendiente.
 
 ## Decisiones técnicas y límites conocidos
+
+- El espacio de trabajo usa grises neutros y reserva el color para las herramientas y acciones. Los controles secundarios se despliegan con `details` nativo y las transiciones respetan la preferencia de movimiento reducido.
 
 - KEYSCAN usa el mismo analizador DSP en el navegador y en la ruta local de medios. Decodifica a 11 025 Hz, analiza en un Worker en el navegador y delega a FFmpeg en localhost para superar 48 MiB o cuatro minutos. Para temas largos toma tres fragmentos de 36 segundos. No requiere Gemini.
 - El BPM y la tonalidad son estimaciones. Un patrón con acentos alternados puede admitir mitad o doble, y una modulación puede cambiar la tonalidad dentro de un mismo archivo. Falta una evaluación contra una colección anotada de música real.
