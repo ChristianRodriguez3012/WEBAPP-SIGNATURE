@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- El metrónomo propone los pulsos detectados y relaciones métricas, respeta el silencio inicial y tiene ganancias independientes para beat y clic. La suite de 14 pruebas incluye una regresión con 370 ms de silencio delante del mismo beat.
+
 - KEYSCAN permite probar un BPM y escuchar un metrónomo anclado al tiempo del audio. Incluye acento de compás, posición estimada cuando hay señal de ataques, ajustes manuales y transferencia a DROPKIT.
 
 - KEYSCAN ofrece reinterpretaciones manuales 3:2 del tempo detectado con procedencia visible en los resultados y en DROPKIT. Estas opciones se calculan a partir del BPM y quedan fuera de la puntuación automática.

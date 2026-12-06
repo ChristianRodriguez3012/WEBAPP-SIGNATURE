@@ -167,3 +167,16 @@ test("weighs four-beat accents alongside a competing 92 BPM pulse", () => {
   assert.ok(first.score > second.score);
   assert.equal(first.score, 0.58 * first.attacks + 0.17 * first.drums + 0.10 * first.bars + 0.15 * first.segments);
 });
+
+test("keeps the tempo and shifts its grid past leading silence", () => {
+  const original = loop(138, [[54, 66, 70, 73]]);
+  const padding = Math.round(0.37 * rate);
+  const padded = new Float32Array(original.length + padding);
+  padded.set(original, padding);
+  const plain = analyzeMusic(original);
+  const delayed = analyzeMusic(padded);
+  assert.ok(Math.abs(delayed.audioStart - 0.37) < 0.03);
+  assert.ok(Math.abs(delayed.tempo.bpm - plain.tempo.bpm) < 0.5);
+  assert.ok(delayed.tempo.evidence[0].offset >= delayed.audioStart);
+  assert.ok(Math.abs(delayed.tempo.evidence[0].offset - plain.tempo.evidence[0].offset - 0.37) < 0.06);
+});

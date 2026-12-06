@@ -28,6 +28,7 @@ export type MusicAnalysis = {
   keyBass?: number;
   chroma: number[];
   secondsAnalyzed: number;
+  audioStart?: number;
 };
 
 export function parseKeyTag(value: string): MusicalKey | null {
@@ -110,6 +111,24 @@ class Spectrum {
     }
     return this.power;
   }
+}
+
+// Detect sustained audio above the codec floor without moving the file's playback timeline.
+function leadingSilence(samples: Float32Array) {
+  const block = Math.round(analysisSampleRate * 0.01);
+  const levels: number[] = [];
+  let peak = 0;
+  for (let start = 0; start + block <= samples.length; start += block) {
+    let energy = 0;
+    for (let i = start; i < start + block; i++) energy += samples[i] * samples[i];
+    const rms = Math.sqrt(energy / block);
+    levels.push(rms);
+    peak = Math.max(peak, rms);
+  }
+  const threshold = Math.max(0.0005, peak * 0.018);
+  const index = levels.findIndex((level, i) => level >= threshold &&
+    (levels[i + 1] >= threshold || levels[i + 2] >= threshold));
+  return index < 0 ? 0 : index * block;
 }
 
 function sampleRegions(samples: Float32Array): Float32Array[] {
@@ -333,8 +352,9 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
     const grid = useBar ? barPhase : beatPhase;
     const gridPeriod = period * (useBar ? 4 : 1);
     // FFT frames are indexed by their start. Shift the phase to the frame center.
+    const phase = ((grid.phase + spectrum.power.length / hop) % gridPeriod) / rate;
     const offset = initial.attacks >= 5 && grid.support >= 0.06
-      ? ((grid.phase + spectrum.power.length / hop) % gridPeriod) / rate : undefined;
+      ? gridPeriod / rate - phase < 0.075 ? 0 : phase : undefined;
     return { bpm, attacks, drums, bars, segments, offset,
       score: tempoWeights.attacks * attacks + tempoWeights.drums * drums + tempoWeights.bars * bars + tempoWeights.segments * segments };
   }
@@ -513,7 +533,14 @@ export function analyzeMusic(samples: Float32Array): MusicAnalysis {
   if (samples.length < analysisSampleRate * minimumMusicSeconds) {
     throw new Error("Selecciona al menos seis segundos de música.");
   }
-  const regions = sampleRegions(samples);
+  const leading = Math.min(leadingSilence(samples), samples.length - analysisSampleRate * minimumMusicSeconds);
+  const audioStart = leading / analysisSampleRate;
+  const regions = sampleRegions(samples.subarray(leading));
   const secondsAnalyzed = Math.round(regions.reduce((sum, region) => sum + region.length, 0) / analysisSampleRate);
-  return { tempo: detectTempo(regions), ...detectKey(regions), secondsAnalyzed };
+  const tempo = detectTempo(regions);
+  for (const candidate of tempo?.evidence ?? []) {
+    // Treat a phase just before the first audible attack as the same onset, not as a later bar.
+    if (candidate.offset != null) candidate.offset += audioStart;
+  }
+  return { tempo, ...detectKey(regions), secondsAnalyzed, audioStart };
 }

@@ -9,7 +9,7 @@ import {
   browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag, tempoWeights,
   type MusicAnalysis, type MusicalKey,
 } from "../lib/music-analysis";
-import { KeyscanMetronome } from "./keyscan-metronome";
+import { KeyscanMetronome, type TempoTrial } from "./keyscan-metronome";
 import { Field, FilePicker, Panel, Status, useJob } from "./common";
 
 export type MusicTransfer = { file: File; bpm: string; key: string; source?: string };
@@ -37,6 +37,19 @@ export function Keyscan({ limits, localMedia, send }: {
   const key = correction?.key ?? estimatedKey ?? filenameKey;
   const audioTempos = detectedTempo?.evidence?.map(candidate => candidate.bpm) ??
     [detectedTempo?.bpm, detectedTempo?.alternateBpm];
+  const trials: TempoTrial[] = (detectedTempo?.evidence ?? []).map((candidate, index) => ({
+    bpm: candidate.bpm, start: candidate.offset, label: index ? "Otro pulso del audio" : "Detectado",
+  }));
+  const trialBase = detectedTempo?.bpm ?? filenameBpm;
+  if (trialBase) {
+    const start = trials[0]?.start;
+    for (const [factor, label] of [[1, "Del nombre"], [0.5, "Mitad"], [2 / 3, "× ⅔"], [1.5, "× 1,5"], [2, "Doble"]] as const) {
+      const value = Math.round(trialBase * factor * 10) / 10;
+      if (value >= 20 && value <= 400 && !trials.some(option => Math.abs(option.bpm - value) < 0.5)) {
+        trials.push({ bpm: value, label, start });
+      }
+    }
+  }
   const bpmSource = correction?.bpm != null ? correction.source
     : selectedBpm != null && !audioTempos.includes(selectedBpm) ? "Ajuste manual del tempo"
     : estimatedBpm === null && filenameBpm ? "Del nombre del archivo" : "";
@@ -129,7 +142,7 @@ export function Keyscan({ limits, localMedia, send }: {
         {!localMedia && <small>Para audios más largos o pesados, usa SIGNATURE en tu PC.</small>}
         <Status {...job} />
         {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
-          file={track.file} bpm={tempo} suggestedStart={detectedTempo?.evidence?.find(option => option.bpm === tempo)?.offset}
+          file={track.file} bpm={tempo} trials={trials} audioStart={result?.audioStart ?? 0}
           confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
       </Panel>
     </div>
