@@ -704,3 +704,18 @@ video{border-radius:8px;max-height:550px}
   .takenote-timeline { --timeline-label-width: 4.6rem; --timeline-gap: .35rem; }
   .takenote-timeline .takenote-ruler { font-size: .65rem; }
 }
+
+.shell[data-takenote] { grid-template-columns: 68px minmax(0, 1fr); }
+.shell[data-takenote] .sidebar { gap: 1rem; align-items: center; padding: 1rem .45rem; }
+.shell[data-takenote] .sidebar .brand { padding: 0; }
+.shell[data-takenote] .sidebar .brand > :last-child,
+.shell[data-takenote] .sidebar .module > :last-child,
+.shell[data-takenote] .sidebar-foot { display: none; }
+.shell[data-takenote] .sidebar .module { width: 46px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 10px; }
+.shell[data-takenote] .hero { margin-bottom: 1rem; }
+.shell[data-takenote] .hero h1 { letter-spacing: .07em; }
+@media (max-width: 680px) {
+  .shell[data-takenote] .sidebar { align-items: stretch; padding: .5rem; }
+  .shell[data-takenote] .sidebar .brand { display: none; }
+  .shell[data-takenote] .sidebar .module { width: 42px; height: 40px; min-height: 40px; }
+}

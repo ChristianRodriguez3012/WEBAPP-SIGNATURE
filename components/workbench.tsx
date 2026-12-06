@@ -136,14 +136,14 @@ export default function Workbench({ limits, localMedia, geminiReady: localGemini
 
   return <PlaybackContext.Provider value={playback}>
     <GeminiProfileContext.Provider value={openProfile}>
-    <div className="shell with-audio-dock" style={{ "--accent": current.color } as CSSProperties} onPlayCapture={claimPlayback}>
+    <div className="shell with-audio-dock" data-takenote={selected === "takenote" || undefined} style={{ "--accent": current.color } as CSSProperties} onPlayCapture={claimPlayback}>
     <aside className="sidebar">
       <header className="brand">
         <div className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></div>
         <div><strong>SIGNATURE</strong><small>Music workflow tools</small></div>
       </header>
       <nav aria-label="Módulos">
-        {modules.map(module => <button key={module.id} aria-current={selected === module.id ? "page" : undefined}
+        {modules.map(module => <button key={module.id} title={module.name} aria-label={selected === "takenote" ? module.name : undefined} aria-current={selected === module.id ? "page" : undefined}
           style={{ "--module-color": module.color } as CSSProperties}
           className={selected === module.id ? "module active" : "module"} onClick={() => navigate(module.id)}>
           <span className="glyph"><ModuleMark module={module} /></span>
@@ -157,7 +157,7 @@ export default function Workbench({ limits, localMedia, geminiReady: localGemini
         <div className="hero-mark"><ModuleMark module={current} /></div>
         <div>
           <h1>{current.name}</h1>
-          <p>{current.label}</p>
+          <p>{selected === "takenote" ? "by SIGNATURE" : current.label}</p>
         </div>
         <button type="button" className="gemini-profile-button" onClick={openProfile} aria-label="Perfil de Gemini"
           title="Perfil de Gemini" data-ready={geminiReady}>
