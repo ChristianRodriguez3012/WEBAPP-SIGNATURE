@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { basename, download, request, textFile } from "../lib/client-media";
 import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
-import { formatMark, lyricLanguages, parseLyrics, replaceLyricWord } from "../lib/lyrics";
+import { formatMark, lyricLanguages, parseLyrics, replaceLyricWord, timedLyricRows } from "../lib/lyrics";
 import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 import { TakenoteStemAudio } from "./takenote-stem-audio";
@@ -15,7 +15,7 @@ import { confidenceBand, confidenceBands, type ConfidenceBand } from "../lib/tak
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
 import { lyricHistory, lyricHistoryReducer } from "../lib/takenote/history";
 import { draftKey, readDraft, sameDraftAudio, type DraftAudio, type TakenoteDraft } from "../lib/takenote/draft";
-import { multitrackSlots, trackLabels } from "../lib/takenote/tracks";
+import { isVocalTrack, multitrackSlots, readLyricTracks, trackLabels, type VocalTrack } from "../lib/takenote/tracks";
 import { readWordEnds, wordEndKey } from "../lib/takenote/word-ends";
 import type { LocalTranscription, TranscriptionLanguage } from "../lib/takenote/transcription";
 
@@ -41,6 +41,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [loop, setLoop] = useState<TimeRange>();
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
+  const [editorTrack, setEditorTrack] = useState<VocalTrack | "all">("all");
   const [wordEditError, setWordEditError] = useState("");
   const [wordEdit, setWordEdit] = useState<{ line: number; word: number; original: string; text: string }>();
   const [reference, setReference] = useState("");
@@ -77,6 +78,8 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     return () => { current = false; };
   }, [audio]);
   const lines = useMemo(() => parseLyrics(values.lrc, values.lyrics), [values.lrc, values.lyrics]);
+  const lyricRows = useMemo(() => timedLyricRows(values.lrc), [values.lrc]);
+  const lyricTracks = useMemo(() => readLyricTracks(values.lyricTracks), [values.lyricTracks]);
   const wordEnds = useMemo(() => readWordEnds(values.wordEnds), [values.wordEnds]);
   const exportProject: ExportProject = useMemo(() => {
     const original = new Map<string, NonNullable<LocalTranscription["lines"][number]["words"]>[]>();
@@ -90,10 +93,12 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       name, language: values.language, title: facts?.title, artist: facts?.artist,
       lines: lines.map((line, index) => {
         const candidates = line.time === null ? undefined : original.get(formatMark(line.time + 0.000001));
-        const source = candidates?.length === 1 ? candidates[0] : candidates?.find(words =>
-          words.map(word => word.text).join(" ") === line.words.map(word => word.text).join("").trim());
+        const assigned = lyricTracks[lyricRows[index]?.row];
+        const source = assigned ? candidates?.find(words => words[0]?.trackId === assigned) :
+          candidates?.length === 1 ? candidates[0] : candidates?.find(words =>
+            words.map(word => word.text).join(" ") === line.words.map(word => word.text).join("").trim());
         const detected = source?.[0]?.trackId;
-        const track = detected === "lead-2" || detected === "adlib-1" || detected === "adlib-2" ? detected : "lead-1";
+        const track = assigned ?? (isVocalTrack(detected) ? detected : "lead-1");
         const inferredEnd = lines[index + 1]?.time ?? (duration || undefined);
         const end = source?.at(-1)?.end ?? (Number.isFinite(inferredEnd) ? inferredEnd : undefined);
         const words = line.words.flatMap((word, position) => {
@@ -112,7 +117,9 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         };
       }),
     };
-  }, [duration, facts, lines, name, transcription, values.language, wordEnds]);
+  }, [duration, facts, lines, lyricRows, lyricTracks, name, transcription, values.language, wordEnds]);
+  const editorTracks = [...new Set(exportProject.lines.map(line => line.track))];
+  const visibleTrack = editorTrack !== "all" && editorTracks.includes(editorTrack) ? editorTrack : "all";
   function downloadLyrics(format: ExportFormat) {
     return job.run("Preparando exportación…", () => {
       const project = { ...exportProject, lines: format === "txt" && values.lyrics.trim()
@@ -234,6 +241,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       lrc: result.lines.map(({ words }) => "[" + formatMark(words[0].start) + "]" +
         words.map(word => "<" + formatMark(word.start) + ">" + word.text).join(" ")).join("\n"),
       notes: "",
+      lyricTracks: JSON.stringify(result.lines.map(line => line.words[0].trackId)),
     } });
     setMode("lyrics");
     return "Letra lista · " + (result.device === "cuda" ? "GPU" : "CPU");
@@ -256,6 +264,19 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   }
 
   function editValues(next: Fields, groupTyping = true) {
+    if (next.lrc !== values.lrc) {
+      const oldRows = values.lrc.split(/\r?\n/);
+      const newRows = next.lrc.split(/\r?\n/);
+      const nextTracks = [...lyricTracks];
+      if (!groupTyping || oldRows.length === newRows.length) {
+        lyricRows.forEach(({ row }, index) => {
+          nextTracks[row] = exportProject.lines[index]?.track;
+        });
+      } else {
+        nextTracks.length = 0;
+      }
+      next = { ...next, lyricTracks: JSON.stringify(nextTracks) };
+    }
     dispatch({ type: "edit", values: next, at: groupTyping ? Date.now() : undefined });
     setMatches(undefined);
     setReview("");
@@ -397,6 +418,17 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
+      {mode === "edit" && editorTracks.length > 1 && <label className="takenote-layer-picker">Capa de edición
+        <select value={visibleTrack} onChange={event => {
+          const value = event.target.value;
+          setEditorTrack(isVocalTrack(value) ? value : "all");
+          setWordEdit(undefined);
+          setWordEditError("");
+        }}>
+          <option value="all">Todas las capas</option>
+          {editorTracks.map(track => <option key={track} value={track}>{trackLabels[track]}</option>)}
+        </select>
+      </label>}
       {(mode === "edit" || mode === "timeline") && transcription && <fieldset className="takenote-confidence-filters">
         <legend>Confianza por palabra</legend>
         {confidenceBands.map(band => <label key={band.id} className="check" data-confidence={band.id}>
@@ -424,8 +456,13 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       {(mode === "lyrics" || mode === "edit") && <div className="lyric-stage" ref={stage}>
         {lines.length ? lines.map((line, index) => {
           const current = index === active;
+          const lineTrack = exportProject.lines[index]?.track;
+          if (mode === "edit" && visibleTrack !== "all" && lineTrack !== visibleTrack) return null;
           if (mode === "edit") return <div className="takenote-editor-line" key={index}>
-            <time>{line.time === null ? "" : formatMark(line.time)}</time>
+            <div className="takenote-editor-line-meta">
+              <time>{line.time === null ? "" : formatMark(line.time)}</time>
+              {editorTracks.length > 1 && lineTrack && <small>{trackLabels[lineTrack]}</small>}
+            </div>
             <div>{line.words.map((word, position) => {
               if (!word.text.trim()) return null;
               const band = word.time === null ? undefined : wordConfidence(exportProject.lines[index]?.track, word.time, word.text);

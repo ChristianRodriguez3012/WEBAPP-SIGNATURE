@@ -603,3 +603,6 @@ video{border-radius:8px;max-height:550px}
 .takenote-editor-line button[data-confidence] { background: var(--confidence); color: #fff; }
 .takenote-editor-line button[aria-pressed="true"] { outline: 2px solid #bdeaff; outline-offset: -2px; }
 .takenote-word-edit label { display: grid; gap: .25rem; }
+.takenote-layer-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .6rem 1rem; }
+.takenote-editor-line > .takenote-editor-line-meta { display: grid; gap: .2rem; }
+.takenote-editor-line-meta small { color: var(--muted); overflow-wrap: anywhere; }

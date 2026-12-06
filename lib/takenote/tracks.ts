@@ -11,3 +11,17 @@ export const trackLabels = {
 
 export const multitrackSlots = ["instrumental", ...vocalTracks] as const;
 export const maxTakeNoteAudioBytes = 0xffffffff;
+
+export function isVocalTrack(value: unknown): value is VocalTrack {
+  return vocalTracks.some(track => track === value);
+}
+
+export function readLyricTracks(raw?: string): (VocalTrack | undefined)[] {
+  if (!raw) return [];
+  try {
+    const tracks: unknown = JSON.parse(raw);
+    return Array.isArray(tracks) ? tracks.map(track => isVocalTrack(track) ? track : undefined) : [];
+  } catch {
+    return [];
+  }
+}

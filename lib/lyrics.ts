@@ -43,12 +43,16 @@ export function formatMark(seconds: number) {
 
 export const lyricLanguages = { auto: "Detectar automáticamente", es: "Español", en: "Inglés", pt: "Portugués", fr: "Francés", it: "Italiano", ko: "Coreano", ja: "Japonés" };
 
-export function replaceLyricWord(lrc: string, plain: string, lineIndex: number, wordIndex: number, replacement: string, operation: "replace" | "insert" | "remove" = "replace", insertedAt?: number) {
-  const lines = lrc.split(/\r?\n/);
-  const timed = lines.flatMap((text, row) => {
+export function timedLyricRows(lrc: string) {
+  return lrc.split(/\r?\n/).flatMap((text, row) => {
     const mark = text.match(lineMark);
     return mark ? [{ row, mark, time: seconds(mark) }] : [];
   }).sort((a, b) => a.time - b.time);
+}
+
+export function replaceLyricWord(lrc: string, plain: string, lineIndex: number, wordIndex: number, replacement: string, operation: "replace" | "insert" | "remove" = "replace", insertedAt?: number) {
+  const lines = lrc.split(/\r?\n/);
+  const timed = timedLyricRows(lrc);
   const substitute = (text: string) => text.replace(/^(\s*)[\s\S]*?(\s*)$/, (_, before, after) => before + replacement + after);
   if (!timed.length) {
     const rows = plain.split(/\r?\n/);
