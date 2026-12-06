@@ -80,13 +80,10 @@ La detección se ejecuta en el navegador y funciona sin Gemini. Es más fiable c
 
 ### TAKENOTE en local
 
-Instala Python 3.12 y FFmpeg (incluido `ffprobe`). En PowerShell, desde la carpeta del proyecto:
-
-```powershell
-py -3.12 -m venv .venv-takenote
-.\.venv-takenote\Scripts\python.exe -m pip install -r scripts/takenote-requirements.txt
-.\.venv-takenote\Scripts\python.exe -c "from faster_whisper.utils import download_model; download_model('small', output_dir='models/faster-whisper-small')"
-```
+En Windows, instala Python 3.12 con el lanzador `py` y FFmpeg con `ffprobe`.
+Ejecuta `install-takenote.bat` una vez. El instalador crea un entorno Python del proyecto,
+descarga Small si hace falta y comprueba que se pueda cargar en CPU INT8.
+Puedes volver a ejecutarlo si se interrumpe la instalación.
 
 La descarga inicial del modelo multilingüe Small requiere conexión. Una vez instalado, abre
 `start-local.bat` y selecciona una pista vocal WAV o MP3 en TAKENOTE. La transcripción se
