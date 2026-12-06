@@ -287,3 +287,10 @@ test("CHOPPER places uneven bars on a fixed grid and keeps the pitch of sustaine
   }
   assert.throws(() => chopperPlan([0, 2, 1], 4, 120, 4), /orden/);
 });
+
+test("accepts dot-prefixed Gemini key formats without accepting extra pasted text", async () => {
+  const { isGeminiKeyFormat } = await import("../lib/gemini-key-format.ts");
+  assert.equal(isGeminiKeyFormat("AQ.synthetic-test-key_0000000000000"), true);
+  assert.equal(isGeminiKeyFormat("legacy-test-key_0000000000000000000"), true);
+  assert.equal(isGeminiKeyFormat("token AQ.synthetic-test-key_00000000"), false);
+});

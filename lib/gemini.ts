@@ -1,3 +1,4 @@
+import { isGeminiKeyFormat } from "./gemini-key-format";
 import type { Fields } from "./fields";
 
 const base = "https://generativelanguage.googleapis.com";
@@ -11,7 +12,7 @@ export class ProviderError extends Error {
 
 export function apiKey(personal: string | null, allowLocal: boolean) {
   if (personal !== null) {
-    if (!/^[a-zA-Z0-9_-]{20,160}$/.test(personal)) throw new ProviderError("Revisa la clave de Google AI Studio.", 400);
+    if (!isGeminiKeyFormat(personal)) throw new ProviderError("Revisa la clave de Google AI Studio.", 400);
     return personal;
   }
   const key = allowLocal ? process.env.GEMINI_API_KEY?.trim() : undefined;

@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- El perfil acepta claves de Google AI Studio con prefijo separado por punto. Se probó con claves ficticias tanto en el perfil como en TAKENOTE.
+
 - El perfil de Gemini usa una clave por pestaña, descartada al recargar. Chromium probó dos cuentas sintéticas simultáneas en TAKENOTE y la ausencia de una clave compartida al recargar. La vista previa administrada bloquea la API de Google, así que la conexión real queda por validar en un entorno con ese acceso.
 
 - CHOPPER recibe la rejilla inteligente de KEYSCAN, revisa marcas y exporta un WAV al BPM elegido. Chromium verificó la transferencia, la edición, la escucha A/B y los límites de compás en un WAV a 128 BPM. Una prueba sintética mide que el estiramiento conserva la altura de 440 Hz.

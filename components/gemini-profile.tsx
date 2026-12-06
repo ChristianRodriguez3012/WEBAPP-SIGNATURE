@@ -1,5 +1,6 @@
 "use client";
 
+import { isGeminiKeyFormat } from "../lib/gemini-key-format";
 import { createContext, useRef, useState, type RefObject } from "react";
 import { setPersonalGeminiKey } from "../lib/client-media";
 
@@ -18,7 +19,7 @@ export function GeminiProfile({ dialog, personal, local, update }: {
     <form onSubmit={event => {
       event.preventDefault();
       const key = input.current?.value.trim() ?? "";
-      if (!/^[a-zA-Z0-9_-]{20,160}$/.test(key)) {
+      if (!isGeminiKeyFormat(key)) {
         setError("Pega la clave completa que generaste en Google AI Studio.");
         return;
       }
