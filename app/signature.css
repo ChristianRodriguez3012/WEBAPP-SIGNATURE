@@ -475,3 +475,38 @@ video{border-radius:8px;max-height:550px}
 }
 .keyscan-tempo-tune output { margin-inline-end: auto; color: var(--accent); font: .8rem var(--mono); }
 .keyscan-tempo-tune button { min-height: 40px; padding-inline: 9px; }
+
+.keyscan-smart-control { position: relative; display: inline-flex; }
+.keyscan-smart-tooltip {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: .72rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+.keyscan-smart-control:hover .keyscan-smart-tooltip,
+.keyscan-smart-control:focus-within .keyscan-smart-tooltip {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity .12s .4s, visibility 0s .4s;
+}
+.keyscan-tempo-monitor {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--line-soft);
+}
+.keyscan-tempo-monitor dt { color: var(--muted); font-size: .72rem; }
+.keyscan-tempo-monitor dd { margin: 3px 0 0; color: #a3ffcd; font: 1rem var(--mono); }

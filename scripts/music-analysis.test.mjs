@@ -222,3 +222,13 @@ test("WAV tags preserve the PCM bytes and any existing labeled cue", async () =>
   assert.ok(result.includes("Original"));
   assert.ok(result.includes("Compas 2"));
 });
+
+test("tempo monitoring uses the local measure and a cumulative average at the playhead", async () => {
+  const { monitorGridTempo } = await import("../lib/beat-grid.ts");
+  const beats = [0.2, 0.7, 1.2, 1.7, 2.2, 2.8, 3.4, 4, 4.6];
+  assert.equal(monitorGridTempo(beats, 0.6, 4), null);
+  assert.equal(monitorGridTempo(beats, 2.2, 4).local, 120);
+  const later = monitorGridTempo(beats, 4.8, 4);
+  assert.ok(Math.abs(later.local - 100) < 0.001);
+  assert.ok(Math.abs(later.average - 109.0909) < 0.001);
+});

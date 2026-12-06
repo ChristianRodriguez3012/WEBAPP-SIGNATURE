@@ -75,3 +75,13 @@ export function gridTags(beats: number[], meter: number) {
       beats[index + 1] ? 60 / (beats[index + 1] - seconds) : null,
   }] : []);
 }
+
+export function monitorGridTempo(beats: number[], position: number, meter: number) {
+  const beat = beatIndexAt(beats, position + 0.000001) - 1;
+  if (beat < 1) return null;
+  const from = Math.max(0, beat - meter);
+  return {
+    local: 60 * (beat - from) / (beats[beat] - beats[from]),
+    average: 60 * beat / (beats[beat] - beats[0]),
+  };
+}

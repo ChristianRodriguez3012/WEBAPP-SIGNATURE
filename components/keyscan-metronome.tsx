@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { beatIndexAt, followBeatGrid, gridTags } from "../lib/beat-grid";
+import { beatIndexAt, followBeatGrid, gridTags, monitorGridTempo } from "../lib/beat-grid";
 import { basename, download } from "../lib/client-media";
 import type { MusicAnalysis } from "../lib/music-analysis";
 import { KeyscanIcon } from "./keyscan-icons";
@@ -50,6 +50,10 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
   [enabled, smart, waveform, tempo, start, duration]);
   const exportJob = useJob();
   const tags = useMemo(() => gridTags(grid, meter), [grid, meter]);
+  const tempoMonitor = smart ? monitorGridTempo(grid, position, meter) : null;
+  const monitorFormat = (value?: number) => value?.toLocaleString("es", {
+    minimumFractionDigits: 1, maximumFractionDigits: 1,
+  }) ?? "—";
 
   useEffect(() => {
     if (trackGain.current) trackGain.current.gain.value = trackVolume / 100;
@@ -202,6 +206,13 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
       </button>
       <button type="button" className="keyscan-icon keyscan-click-toggle" aria-label="Metrónomo" title="Metrónomo"
         aria-pressed={enabled} disabled={!tempo && !enabled} onClick={() => void toggle()}><KeyscanIcon name="metronome" /></button>
+      <span className="keyscan-smart-control">
+        <button type="button" className="keyscan-icon keyscan-click-toggle" aria-label="Metrónomo inteligente"
+          disabled={!enabled || !tempo || !waveform} aria-pressed={smart} onClick={() => setSmart(!smart)}>
+          <KeyscanIcon name="smartMetronome" />
+        </button>
+        <span className="keyscan-smart-tooltip" aria-hidden="true">Metrónomo inteligente</span>
+      </span>
       <Field label="Tempo sugerido"><select value={tempoAdjusted ? "adjusted" : trial?.bpm ?? ""} disabled={!trials.length}
         onChange={event => {
           if (event.target.value === "adjusted") return;
@@ -227,16 +238,17 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
         disabled={tempo === Math.round(tempo * 2) / 2}
         onClick={() => tuneTempo(value => Math.round(value * 2) / 2)}>Redondear</button>
     </div>}
+    {smart && grid.length > 1 && <dl className="keyscan-tempo-monitor" aria-label="Monitor de tempo">
+      <div><dt>BPM del tramo</dt><dd>{monitorFormat(tempoMonitor?.local)}</dd></div>
+      <div><dt>BPM medio hasta aquí</dt><dd>{monitorFormat(tempoMonitor?.average)}</dd></div>
+    </dl>}
     <div className="keyscan-faders">
       <Field label={"Volumen beat · " + trackVolume + "%"}><input type="range" min={0} max={100} value={trackVolume}
         onChange={event => setTrackVolume(Number(event.target.value))} /></Field>
       <Field label={"Volumen metrónomo · " + clickVolume + "%"}><input type="range" min={0} max={100} value={clickVolume}
         onChange={event => setClickVolume(Number(event.target.value))} /></Field>
     </div>
-    <div className="actions">
-      <button type="button" disabled={!enabled || !tempo || !waveform} aria-pressed={smart}
-        onClick={() => setSmart(!smart)}>Metrónomo inteligente</button>
-      {grid.length > 1 && tempo != null && <>
+    {grid.length > 1 && tempo != null && <div className="actions">
         <button type="button" disabled={exportJob.busy} onClick={() => exportJob.run("Preparando WAV con marcas…", async () => {
           const { exportMarkedWave } = await import("../lib/browser-wave-export");
           const output = await exportMarkedWave(file, tags.map(tag => ({ seconds: tag.seconds,
@@ -247,8 +259,7 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
         <button type="button" onClick={() => download(new Blob([[
           "compas,segundos,bpm", ...tags.map(tag => [tag.bar, tag.seconds.toFixed(3), tag.bpm?.toFixed(3) ?? ""].join(",")),
         ].join("\n")], { type: "text/csv;charset=utf-8" }), basename(file.name) + "-marcas.csv")}>Exportar marcas CSV</button>
-      </>}
-    </div>
+    </div>}
     {smart && <small>{grid.length > 1
       ? tags.length + " marcas de compás. El WAV conserva las posiciones del audio."
       : "Hubo pocos ataques claros. Se está usando el pulso fijo."}</small>}
