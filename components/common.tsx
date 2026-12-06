@@ -66,7 +66,7 @@ function shortDuration(seconds: number) {
 }
 
 export function FilePicker({ label, kind, limit, durationLimit, file, onFile, disabled }: {
-  label: string; kind: "audio" | "image" | "wav"; limit: number; durationLimit?: number;
+  label: string; kind: "audio" | "music" | "image" | "wav"; limit: number; durationLimit?: number;
   file?: File; disabled?: boolean; onFile: (file: File, duration?: number) => void;
 }) {
   const playback = usePlayback();
@@ -74,15 +74,16 @@ export function FilePicker({ label, kind, limit, durationLimit, file, onFile, di
   const [duration, setDuration] = useState<number>();
   const selected = useRef(0);
   const input = useRef<HTMLInputElement>(null);
-  const accept = { audio: ".wav,.mp3", image: ".jpg,.jpeg,.png", wav: ".wav" }[kind];
-  const formats = { audio: "WAV o MP3", image: "PNG o JPG", wav: "WAV" }[kind];
+  const accept = { audio: ".wav,.mp3", music: ".wav,.mp3,.flac,.m4a,.aac,.ogg,.opus", image: ".jpg,.jpeg,.png", wav: ".wav" }[kind];
+  const formats = { audio: "WAV o MP3", music: "WAV, MP3, FLAC, M4A, AAC, Ogg u Opus", image: "PNG o JPG", wav: "WAV" }[kind];
 
   async function select(next?: File) {
     if (!next || input.current?.disabled) return;
     const current = ++selected.current;
     setMessage("Validando archivo…");
     try {
-      const pattern = kind === "image" ? /\.(png|jpe?g)$/i : kind === "wav" ? /\.wav$/i : /\.(wav|mp3)$/i;
+      const pattern = { audio: /\.(wav|mp3)$/i, music: /\.(wav|mp3|flac|m4a|aac|ogg|opus)$/i,
+        image: /\.(png|jpe?g)$/i, wav: /\.wav$/i }[kind];
       fileCheck(next, pattern, limit);
       const seconds = kind === "image" ? undefined : await durationOf(next);
       if (seconds && durationLimit && seconds > durationLimit) throw new Error("Duración superior a " + shortDuration(durationLimit) + ".");

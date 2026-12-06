@@ -183,3 +183,42 @@ test("keeps the tempo and shifts its grid past leading silence", () => {
   assert.ok(delayed.waveform.peaks.slice(0, silentBuckets).every(peak => peak === 0));
   assert.ok(delayed.waveform.peaks.slice(silentBuckets).some(peak => peak > 0));
 });
+
+test("smart grid follows a phase jump and reports bar markers", async () => {
+  const { followBeatGrid, gridTags } = await import("../lib/beat-grid.ts");
+  const step = 0.02;
+  const peaks = Array(800).fill(0);
+  for (let beat = 0; beat < 30; beat++) {
+    const time = 0.2 + beat * 0.5 + (beat >= 12 ? 0.18 : 0);
+    peaks[Math.round(time / step)] = 220;
+  }
+  const grid = followBeatGrid({ peaks, step }, 120, 0.2, 15.5);
+  assert.ok(Math.abs(grid[8] - 4.2) < 0.025);
+  assert.ok(Math.abs(grid[16] - 8.38) < 0.045);
+  const tags = gridTags(grid, 4);
+  assert.equal(tags[0].seconds, 0.2);
+  assert.ok(Math.abs(tags[4].seconds - 8.38) < 0.045);
+  assert.deepEqual(followBeatGrid({ peaks: peaks.map(() => 0), step }, 120, 0.2, 15.5), []);
+});
+
+test("WAV tags preserve the PCM bytes and any existing labeled cue", async () => {
+  const { decodedWave, markWave } = await import("../lib/wave-markers.ts");
+  const values = [0, 18422 / 32767, -2645 / 32768, 1, -1];
+  const source = decodedWave({
+    length: values.length, numberOfChannels: 1, sampleRate: 44100,
+    getChannelData: () => Float32Array.from(values),
+  }, 16);
+  const original = Buffer.from(await source.arrayBuffer());
+  assert.deepEqual([0, 1, 2, 3, 4].map(index => original.readInt16LE(44 + index * 2)),
+    [0, 18422, -2645, 32767, -32768]);
+  const first = await markWave(source, [{ seconds: 1 / 44100, label: "Original" }]);
+  const result = Buffer.from(await (await markWave(first, [{ seconds: 3 / 44100, label: "Compas 2" }])).arrayBuffer());
+  assert.equal(result.readUInt32LE(4), result.length - 8);
+  assert.deepEqual(result.subarray(12, original.length), original.subarray(12));
+  const cue = result.indexOf("cue ", original.length);
+  assert.equal(result.readUInt32LE(cue + 8), 2);
+  assert.equal(result.readUInt32LE(cue + 12 + 20), 1);
+  assert.equal(result.readUInt32LE(cue + 12 + 24 + 20), 3);
+  assert.ok(result.includes("Original"));
+  assert.ok(result.includes("Compas 2"));
+});

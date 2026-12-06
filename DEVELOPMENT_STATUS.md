@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- El metrónomo inteligente sigue ataques y vuelve a ajustar la fase tras un salto. Las marcas se exportan en WAV RIFF con cue y LIST/adtl o en CSV. Chromium comprobó WAV, MP3 y FLAC. FFmpeg confirmó PCM idéntico en los WAV y FLAC de prueba. Queda verificar cómo muestra las marcas cada DAW.
+
 - Tempo sugerido refleja el valor ajustado al instante y permite recuperar la sugerencia original sin mover la marca del mismo tempo. Verificado en Chromium.
 
 - El ajuste fino de escucha conserva hasta tres decimales, suma o resta 0,1 BPM y redondea al medio BPM más cercano. Chromium verificó que actualiza la rejilla al instante y que el metrónomo usa el BPM ajustado.

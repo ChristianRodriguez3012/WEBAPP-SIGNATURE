@@ -26,16 +26,17 @@ export async function POST(request: Request) {
     }
     const audio = files.find(file => file.field === "audio");
     const cover = files.find(file => file.field === "cover");
-    if (!audio?.size || !/\.(wav|mp3)$/i.test(audio.name) || files.filter(file => file.field === "audio").length !== 1) {
+    const allowedAudio = action === "music-info" ? /\.(wav|mp3|flac)$/i : /\.(wav|mp3)$/i;
+    if (!audio?.size || !allowedAudio.test(audio.name) || files.filter(file => file.field === "audio").length !== 1) {
       throw new Error("Selecciona un WAV o MP3 válido.");
     }
     const wav = /\.wav$/i.test(audio.name);
     if ((action === "measure" || action === "level") && !wav) throw new Error("LEVEL requiere WAV.");
     const input = audio.path;
-    const audioFormat = wav ? "wav" : "mp3";
+    const audioFormat = wav ? "wav" : /\.flac$/i.test(audio.name) ? "flac" : "mp3";
     const audioArgs = inputArgs(input, audioFormat);
     const info = await probe(input, limits.duration, audioFormat);
-    if (wav ? !info.codec.startsWith("pcm_") : info.codec !== "mp3") throw new Error("Usa WAV PCM o MPEG Layer III.");
+    if (wav ? !info.codec.startsWith("pcm_") : info.codec !== audioFormat) throw new Error("Usa un audio compatible con el formato indicado.");
     let output: string;
     let mime: string;
     let headers: Record<string, string> = {};

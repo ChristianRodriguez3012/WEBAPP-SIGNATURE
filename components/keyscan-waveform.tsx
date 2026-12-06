@@ -1,9 +1,10 @@
 import { useMemo } from "react";
+import { beatIndexAt } from "../lib/beat-grid";
 import type { MusicAnalysis } from "../lib/music-analysis";
 
-export function KeyscanWaveform({ waveform, position, duration, bpm, start, audioStart, meter, active, seek }: {
+export function KeyscanWaveform({ waveform, position, duration, bpm, start, audioStart, meter, grid, active, seek }: {
   waveform?: MusicAnalysis["waveform"]; position: number; duration: number; bpm?: number;
-  start: number; audioStart: number; meter: number; active: boolean; seek: (seconds: number) => void;
+  start: number; audioStart: number; meter: number; grid: number[]; active: boolean; seek: (seconds: number) => void;
 }) {
   const interval = bpm ? 60 / bpm : 0;
   const span = Math.min(duration || 8, 8);
@@ -22,7 +23,12 @@ export function KeyscanWaveform({ waveform, position, duration, bpm, start, audi
     }).join("");
   }, [waveform, windowStart, windowEnd, span]);
   const lines: { time: number; bar: boolean; hit: boolean }[] = [];
-  if (interval) {
+  if (grid.length) {
+    for (let beat = beatIndexAt(grid, windowStart); grid[beat] < windowEnd; beat++) {
+      const time = grid[beat];
+      lines.push({ time, bar: beat % meter === 0, hit: active && position >= time && position - time < 0.075 });
+    }
+  } else if (interval) {
     const firstBeat = Math.ceil((Math.max(windowStart, audioStart) - start) / interval);
     for (let beat = firstBeat; start + beat * interval < windowEnd; beat++) {
       const time = start + beat * interval;

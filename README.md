@@ -54,3 +54,11 @@ El reproductor inferior reproduce WAV y MP3 desde tu equipo. El audio que cargas
 Carga un WAV o MP3 de al menos seis segundos y pulsa **Analizar audio**. Verás una estimación de BPM y tonalidad, el código Camelot y el perfil de notas cuando haya señal tonal suficiente. Puedes elegir tempo mitad o doble, copiar los valores y enviar el análisis a DROPKIT. La tonalidad puede variar en temas con modulaciones y el pulso puede ser ambiguo en mezclas sin percusión regular. En audios largos analiza tres fragmentos repartidos en el tiempo.
 
 En el navegador admite hasta 48 MiB y diez minutos, sujeto también a tus límites de SIGNATURE. En el arranque local, FFmpeg procesa archivos más grandes dentro de los límites configurados. KEYSCAN realiza cálculo local y no requiere Gemini ni una cuenta.
+
+#### Metrónomo inteligente y marcas WAV
+
+Activa el metrónomo normal y después **Metrónomo inteligente**. La rejilla sigue los ataques del audio a partir del BPM elegido. Si hay poca evidencia, se mantiene el pulso fijo.
+
+**Exportar WAV con marcas** escribe posiciones de compás en bloques RIFF `cue ` y sus nombres en `LIST/adtl`. Los WAV RIFF PCM y flotantes conservan los datos de audio, su formato y sus marcas anteriores. Para FLAC de hasta 24 bits se usa el tamaño PCM estándar mínimo que admite su profundidad original. Para MP3 y otros formatos compatibles el WAV guarda la salida del decodificador en 32 bits flotantes a la frecuencia original, sin volver a comprimirla. El WAV resultante puede pesar más que el archivo de entrada.
+
+Las marcas son posiciones en el archivo. Su visualización depende del editor del DAW. También se pueden exportar como CSV con tiempos en segundos y BPM por compás.

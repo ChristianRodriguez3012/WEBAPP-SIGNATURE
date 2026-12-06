@@ -9,7 +9,7 @@ export async function analyzeInBrowser(file: File): Promise<MusicAnalysis> {
   try {
     decoded = await context.decodeAudioData(await file.arrayBuffer());
   } catch {
-    throw new Error("El navegador no pudo decodificar el audio. Usa WAV PCM o MP3.");
+    throw new Error("El navegador no pudo decodificar el audio. Comprueba el formato o prueba un WAV PCM.");
   }
   if (decoded.duration > browserMusicLimits.seconds + 0.1 || decoded.numberOfChannels > 2) {
     throw new Error(`Selecciona audio mono o estéreo de hasta ${browserMusicLimits.seconds / 60} minutos para analizarlo en el navegador.`);

@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { beatIndexAt, followBeatGrid, gridTags } from "../lib/beat-grid";
+import { basename, download } from "../lib/client-media";
 import type { MusicAnalysis } from "../lib/music-analysis";
 import { KeyscanIcon } from "./keyscan-icons";
 import { KeyscanWaveform } from "./keyscan-waveform";
-import { Field, useBlobUrl } from "./common";
+import { Field, Status, useBlobUrl, useJob } from "./common";
 
 export type TempoTrial = { bpm: number; label: string; start?: number };
 
@@ -15,6 +17,7 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
   const player = useRef<HTMLAudioElement>(null);
   const audioContext = useRef<AudioContext | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [smart, setSmart] = useState(false);
   const trackGain = useRef<GainNode | null>(null);
   const clickGain = useRef<GainNode | null>(null);
   const [trackVolume, setTrackVolume] = useState(28);
@@ -40,6 +43,13 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
   const tempoLabel = tempo?.toLocaleString("es", { maximumFractionDigits: 3 });
   const suggestedStart = trial?.start;
   const start = marker ?? (meter === 4 ? suggestedStart : undefined) ?? audioStart;
+
+  const grid = useMemo(() =>
+    enabled && smart && waveform && tempo && duration > start
+      ? followBeatGrid(waveform, tempo, start, duration) : [],
+  [enabled, smart, waveform, tempo, start, duration]);
+  const exportJob = useJob();
+  const tags = useMemo(() => gridTags(grid, meter), [grid, meter]);
 
   useEffect(() => {
     if (trackGain.current) trackGain.current.gain.value = trackVolume / 100;
@@ -73,9 +83,12 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
           media.seeking || buffering || media.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
       const position = media.currentTime;
       if (position === 0) return;
-      const index = Math.max(last + 1, Math.ceil((Math.max(position - 0.012, audioStart) - start) / interval));
-      const delay = (start + index * interval - position) / media.playbackRate;
-      if (delay > 0.09 || start + index * interval >= media.duration) return;
+      const from = Math.max(position - 0.012, audioStart);
+      const index = Math.max(last + 1, grid.length ? beatIndexAt(grid, from) : Math.ceil((from - start) / interval));
+      const time = grid.length ? grid[index] : start + index * interval;
+      if (time == null || time >= media.duration) return;
+      const delay = (time - position) / media.playbackRate;
+      if (delay > 0.09) return;
 
       const at = context.currentTime + Math.max(0, delay);
       const click = context.createOscillator();
@@ -108,10 +121,10 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
       media.removeEventListener("seeked", resume);
       clear();
     };
-  }, [enabled, tempo, meter, start, url, audioStart]);
+  }, [enabled, tempo, meter, start, url, audioStart, grid]);
 
   async function toggle() {
-    if (enabled) { setEnabled(false); return; }
+    if (enabled) { setEnabled(false); setSmart(false); return; }
     try {
       const media = player.current;
       if (!media) return;
@@ -172,7 +185,7 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
       <span>{clock(position)} / {clock(duration)}</span>
     </header>
     <KeyscanWaveform waveform={waveform} position={position} duration={duration} bpm={tempo}
-      start={start} audioStart={audioStart} meter={meter} active={enabled && playing} seek={seek} />
+      start={start} audioStart={audioStart} meter={meter} grid={grid} active={enabled && playing} seek={seek} />
     <audio ref={player} src={url} className="keyscan-audio-engine" aria-hidden="true" preload="metadata" aria-label="Audio para comprobar el tempo"
       onLoadedMetadata={event => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
       onPlaying={() => setPlaying(true)}
@@ -220,6 +233,25 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
       <Field label={"Volumen metrónomo · " + clickVolume + "%"}><input type="range" min={0} max={100} value={clickVolume}
         onChange={event => setClickVolume(Number(event.target.value))} /></Field>
     </div>
+    <div className="actions">
+      <button type="button" disabled={!enabled || !tempo || !waveform} aria-pressed={smart}
+        onClick={() => setSmart(!smart)}>Metrónomo inteligente</button>
+      {grid.length > 1 && tempo != null && <>
+        <button type="button" disabled={exportJob.busy} onClick={() => exportJob.run("Preparando WAV con marcas…", async () => {
+          const { exportMarkedWave } = await import("../lib/browser-wave-export");
+          const output = await exportMarkedWave(file, tags.map(tag => ({ seconds: tag.seconds,
+            label: "Compas " + tag.bar + (tag.bpm == null ? "" : " - " + tag.bpm.toFixed(2) + " BPM") })));
+          download(output, basename(file.name) + "-marcas.wav");
+          return "WAV con marcas listo.";
+        })}>Exportar WAV con marcas</button>
+        <button type="button" onClick={() => download(new Blob([[
+          "compas,segundos,bpm", ...tags.map(tag => [tag.bar, tag.seconds.toFixed(3), tag.bpm?.toFixed(3) ?? ""].join(",")),
+        ].join("\n")], { type: "text/csv;charset=utf-8" }), basename(file.name) + "-marcas.csv")}>Exportar marcas CSV</button>
+      </>}
+    </div>
+    {smart && <small>{grid.length > 1
+      ? tags.length + " marcas de compás. El WAV conserva las posiciones del audio."
+      : "Hubo pocos ataques claros. Se está usando el pulso fijo."}</small>}
     <details className="disclosure">
       <summary>Alinear compás</summary>
       <Field label="Tiempos por compás"><select value={meter} onChange={event => setMeter(Number(event.target.value))}>
@@ -235,6 +267,7 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, conf
 
     {audioStart >= 0.02 && <small>Entrada audible a {audioStart.toFixed(3)} s.</small>}
     </details>
+    <Status {...exportJob} />
     {message && <p role="alert">{message}</p>}
   </section>;
 }

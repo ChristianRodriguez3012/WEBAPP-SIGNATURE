@@ -21,7 +21,7 @@ export function encode(args: string[]) {
   return run(ffmpeg, ["-nostdin", "-hide_banner", "-y", ...args]);
 }
 
-type InputFormat = "wav" | "mp3" | "png_pipe" | "jpeg_pipe" | "image2";
+type InputFormat = "wav" | "mp3" | "flac" | "png_pipe" | "jpeg_pipe" | "image2";
 
 export function inputArgs(input: string, format: InputFormat, options: string[] = []) {
   return ["-protocol_whitelist", "file", "-f", format, ...options, "-i", input];
@@ -30,7 +30,7 @@ export function inputArgs(input: string, format: InputFormat, options: string[] 
 type ProbeStream = { codec_type: string; codec_name: string; channels: number; sample_rate?: string; width: number; height: number };
 
 export async function probe(input: string, maxDuration: number, format: Exclude<InputFormat, "image2">) {
-  const expected = format === "wav" || format === "mp3" ? "audio" : "video";
+  const expected = format === "wav" || format === "mp3" || format === "flac" ? "audio" : "video";
   const { stdout } = await run(ffprobe, [
     "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,channels,sample_rate,width,height",
     "-of", "json", ...inputArgs(input, format),

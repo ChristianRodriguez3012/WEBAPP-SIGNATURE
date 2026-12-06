@@ -98,6 +98,9 @@ export function Keyscan({ limits, localMedia, send }: {
       throw new Error("Selecciona un audio de al menos seis segundos.");
     }
     const needsLocal = track.duration > browserMusicLimits.seconds || track.file.size > browserMusicLimits.mib * MiB;
+    if (needsLocal && !/\.(wav|mp3|flac)$/i.test(track.file.name)) {
+      throw new Error("Para archivos largos o pesados, usa WAV, MP3 o FLAC.");
+    }
     const analysis: MusicAnalysis = needsLocal
       ? await (await media("music-info", track.file)).json()
       : await analyzeInBrowser(track.file);
@@ -122,7 +125,7 @@ export function Keyscan({ limits, localMedia, send }: {
 
   return <div className="keyscan-layout">
     <p className="keyscan-next" aria-live="polite"><KeyscanIcon name="scan" />
-      {job.busy ? "Buscando pulso y tonalidad…" : !track ? "Para empezar, carga un WAV o MP3." :
+      {job.busy ? "Buscando pulso y tonalidad…" : !track ? "Para empezar, carga un archivo de audio." :
         !result ? "Ahora pulsa Analizar para obtener el BPM y la tonalidad." :
           correction?.source === "Elegido con metrónomo" ? "BPM elegido. Puedes copiarlo o llevarlo a DROPKIT." :
           detectedTempo ? "Reproduce el audio y activa el metrónomo para comprobar el tempo." :
@@ -130,7 +133,7 @@ export function Keyscan({ limits, localMedia, send }: {
     <section className="keyscan-source" aria-label="Archivo de audio">
       <h2>Audio</h2>
       <div className="keyscan-upload">
-        <FilePicker label="Audio para KEYSCAN" kind="audio" file={track?.file} disabled={job.busy}
+        <FilePicker label="Audio para KEYSCAN" kind="music" file={track?.file} disabled={job.busy}
           limit={localMedia ? limits.audio : Math.min(limits.audio, browserMusicLimits.mib)}
           durationLimit={localMedia ? limits.duration : Math.min(limits.duration, browserMusicLimits.seconds)}
           onFile={(file, duration) => {
@@ -175,9 +178,10 @@ export function Keyscan({ limits, localMedia, send }: {
         <div className="actions keyscan-output-actions">
           <button type="button" className="keyscan-icon" aria-label="Copiar BPM" title="Copiar BPM" disabled={tempo === null} onClick={() => copy(String(tempo))}><KeyscanIcon name="copy" /><span>BPM</span></button>
           <button type="button" className="keyscan-icon" aria-label="Copiar tonalidad" title="Copiar tonalidad" disabled={!key} onClick={() => key && copy(keyTag(key))}><KeyscanIcon name="copy" /><span>Key</span></button>
-          <button type="button" className="keyscan-icon-label" disabled={!track || (tempo === null && !key)}
+          <button type="button" className="keyscan-icon-label" disabled={!track || !/\.(wav|mp3)$/i.test(track.file.name) || (tempo === null && !key)}
             onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "", source: [...new Set([bpmSource, keySource].filter(Boolean))].join(" · ") || undefined })}><KeyscanIcon name="send" /> Llevar a DROPKIT</button>
         </div>
+        {track && !/\.(wav|mp3)$/i.test(track.file.name) && <small>DROPKIT acepta WAV y MP3. Puedes usar el WAV exportado desde el metrónomo.</small>}
         {copyFeedback && <p role="status">{copyFeedback}</p>}
       </section>}
       {hasDetails && <details className="disclosure keyscan-secondary">
