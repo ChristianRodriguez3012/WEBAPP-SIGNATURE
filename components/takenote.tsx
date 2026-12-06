@@ -360,7 +360,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         </label>)}
       </fieldset>}
       {mode === "timeline" && <TakenoteTimeline cues={exportProject.lines} tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
-        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc }, false)}
+        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={(lrc, moved) => editValues({ ...values, lrc,
+          wordEnds: JSON.stringify({ ...wordEnds, ...Object.fromEntries(moved.map(item =>
+            [wordEndKey(item.line, item.word, item.start, item.text), item.end])) }),
+        }, false)}
         onWordEnd={(line, word, start, text, end) => editValues({
           ...values, wordEnds: JSON.stringify({ ...wordEnds, [wordEndKey(line, word, start, text)]: end }),
         }, false)} seek={seconds => {

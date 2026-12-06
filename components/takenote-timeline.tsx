@@ -19,7 +19,7 @@ function preciseMark(seconds: number) {
 
 export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, seek, onEdit, onWordEnd, loop, setLoop, disabled }: {
   cues: ExportLine[]; tracks: TimelineTrack[]; fullMix: boolean; duration: number; time: number; lrc: string; seek: (time: number) => void;
-  onEdit: (lrc: string) => void;
+  onEdit: (lrc: string, moved: { line: number; word: number; start: number; text: string; end: number }[]) => void;
   onWordEnd: (line: number, word: number, start: number, text: string, end: number) => void; loop?: TimeRange; setLoop: (range?: TimeRange) => void; disabled: boolean;
 }) {
   const [waves, setWaves] = useState(new Map<File, Wave>());
@@ -89,7 +89,22 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
     rows[line.row] = "[" + preciseMark(nextStart) + "]" + line.words.map((item, index) =>
       (wordTimes[index] === null ? "" : "<" + preciseMark(wordTimes[index]!) + ">") + item.text).join("");
     setError("");
-    onEdit(rows.join("\n"));
+    const oldIndex = lines.indexOf(line);
+    const newIndex = lines.filter(item => item.row !== line.row &&
+      (item.time < nextStart || (item.time === nextStart && item.row < line.row))).length;
+    const moved = line.words.flatMap((word, index) => {
+      const start = wordTimes[index];
+      if (word.time === null || start === null) return [];
+      const previous = cues[oldIndex]?.words?.find(item => item.start === word.time && item.text === word.text.trim());
+      if (!previous) return [];
+      const end = Math.round((previous.end + start - word.time) * 1000) / 1000;
+      return [{ line: newIndex, word: index, start, text: word.text, end }];
+    });
+    if (moved.some(item => duration > 0 && item.end > duration + 0.000001)) {
+      setError("El final de una palabra saldría del audio.");
+      return;
+    }
+    onEdit(rows.join("\n"), moved);
   }
 
   const next = line && (cues[lines.indexOf(line)]?.end ?? lines.find(item => item.time > line.time)?.time ?? duration);
