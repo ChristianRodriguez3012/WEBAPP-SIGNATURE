@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- KEYSCAN admite hasta diez minutos en navegador, con límite de 48 MiB. Chromium verificó análisis y forma de onda con un MP3 estéreo de 9:50.
+
 - KEYSCAN separa archivo, escucha y resultado en escritorio y los ordena en una columna en móvil. Chromium verificó el indicador de paso, la onda real de un MP3, los acentos sincronizados, la búsqueda por tiempo, los faders y el envío a DROPKIT.
 
 - KEYSCAN reúne carga, resultados y escucha en un solo panel. Chromium a 390 px verificó el panel único, los informes plegados, el metrónomo con MP3, los faders y la transferencia a DROPKIT.

@@ -53,4 +53,4 @@ El reproductor inferior reproduce WAV y MP3 desde tu equipo. El audio que cargas
 
 Carga un WAV o MP3 de al menos seis segundos y pulsa **Analizar audio**. Verás una estimación de BPM y tonalidad, el código Camelot y el perfil de notas cuando haya señal tonal suficiente. Puedes elegir tempo mitad o doble, copiar los valores y enviar el análisis a DROPKIT. La tonalidad puede variar en temas con modulaciones y el pulso puede ser ambiguo en mezclas sin percusión regular. En audios largos analiza tres fragmentos repartidos en el tiempo.
 
-En el navegador admite hasta 48 MiB y cuatro minutos, sujeto también a tus límites de SIGNATURE. En el arranque local, FFmpeg procesa archivos más grandes dentro de los límites configurados. KEYSCAN realiza cálculo local y no requiere Gemini ni una cuenta.
+En el navegador admite hasta 48 MiB y diez minutos, sujeto también a tus límites de SIGNATURE. En el arranque local, FFmpeg procesa archivos más grandes dentro de los límites configurados. KEYSCAN realiza cálculo local y no requiere Gemini ni una cuenta.

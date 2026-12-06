@@ -1,6 +1,6 @@
 export const analysisSampleRate = 11025;
 export const minimumMusicSeconds = 6;
-export const browserMusicLimits = { mib: 48, seconds: 240 };
+export const browserMusicLimits = { mib: 48, seconds: 600 };
 
 export const notes = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"] as const;
 const camelot = {
