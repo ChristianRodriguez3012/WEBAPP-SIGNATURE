@@ -54,7 +54,7 @@ export async function durationOf(file: File) {
 let personalGeminiKey = "";
 export function setPersonalGeminiKey(key: string) { personalGeminiKey = key; }
 
-export async function request(path: "ai" | "media" | "pack", payload: FormData | object) {
+export async function request(path: "ai" | "media" | "pack" | "takenote", payload: FormData | object) {
   let response: Response;
   const headers = new Headers(payload instanceof FormData ? undefined : { "Content-Type": "application/json" });
   if (path === "ai" && personalGeminiKey) headers.set("x-signature-gemini-key", personalGeminiKey);

@@ -118,7 +118,7 @@ export default function Workbench({ limits, localMedia, geminiReady: localGemini
 
   const current = modules.find(item => item.id === selected)!;
   const content = {
-    takenote: <Takenote limits={limits} geminiReady={geminiReady} localMedia={localMedia} />,
+    takenote: <Takenote limits={limits} localMedia={localMedia} />,
     dropkit: <Dropkit limits={limits} incomingMusic={musicTransfer} clearMusic={() => setMusicTransfer(undefined)} share={setShared} coverFromSleeve={art} geminiReady={geminiReady}
       openSleeve={fields => { setShared(fields); setSleeveBrief({ ...fields }); navigate("sleeve"); }} />,
     sleeve: <Sleeve imported={shared} incoming={sleeveBrief} geminiReady={geminiReady} shareCover={setArt} />,

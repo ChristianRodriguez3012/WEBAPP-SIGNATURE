@@ -2,13 +2,21 @@
 
 Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f69f94c`, que integró las iniciales en el trazo de los iconos. Tras recuperar KEYSCAN, se ajustaron la jerarquía de las herramientas y la navegación. Para volver a ejecutarlo, usa Node.js 24, `npm ci` y las instrucciones de [README.md](README.md).
 
+## TAKENOTE — especificación maestra del 6 de diciembre de 2026
+
+- Bloque 0 completado. Se recuperó el historial desde `838b558` y las 21 pruebas base pasaron.
+- Bloque 1 integrado. `app/api/takenote` recibe WAV o MP3 en localhost, valida con FFprobe y limpia el archivo temporal. El contrato del motor está en `lib/takenote` y el adaptador de Faster-Whisper en `scripts/takenote-transcribe.py`. Usa pesos instalados localmente, devuelve inicio, fin y confianza por palabra, y recurre a CPU INT8 si CUDA falla. El editor actual puede reproducir las marcas por palabra.
+- Validado: TypeScript, arranque del adaptador Python con Faster-Whisper 1.2.1, rechazo HTTP de origen externo y WAV dañado, y mensaje por modelo ausente. La descarga de Small desde Hugging Face devuelve HTTP 403 en Cloud. Quedan pendientes la inferencia real, la prueba en Windows con CUDA y la precisión con voz cantada, rap y cambios de idioma. La instalación local está documentada en README.
+- La pantalla actual pide una pista vocal aislada. Aún faltan Full Mix con Demucs, Multitrack, triangulación, Gemini opcional solo textual, estado central persistente y versionado, Editor, Live Lyrics, Timeline, todas las exportaciones y empaquetado con pesos.
+- Próximo paso: instalar el modelo Small siguiendo el README, ejecutar una transcripción real con una voz autorizada en español y otra en inglés, y verificar tiempos y confianza. Después integrar la separación real de Full Mix y validar sus pistas antes de pasar a Multitrack.
+
 ## Funcionalidades implementadas
 
 | Área | Implementación |
 | --- | --- |
 | KEYSCAN | Estima BPM, tonalidad mayor/menor y Camelot a partir de WAV o MP3. Permite elegir mitad o doble, copiar valores y aplicar audio y resultados en DROPKIT con confirmación. |
 | Reproductor | Reproduce audio local, ofrece búsqueda por tiempo y muestra un espectro medido. Cede la reproducción a las vistas dedicadas y conserva la posición al cambiar de módulo. |
-| TAKENOTE | Reproduce letras sincronizadas por línea y palabra si hay marcas. Permite elegir idioma, editar, copiar, ver observaciones y exportar TXT o LRC. La transcripción remota requiere Gemini y consentimiento. |
+| TAKENOTE | Reproduce letras sincronizadas por línea y palabra si hay marcas. Permite elegir idioma, editar, copiar, ver observaciones y exportar TXT o LRC. La transcripción de pista vocal usa Faster-Whisper en el arranque local y requiere instalar el modelo. |
 | DROPKIT | Completa datos a partir del nombre o de KEYSCAN, usa portadas de SLEEVE, prepara metadatos de YouTube y renderiza MP4 local con FFmpeg. Gemini puede sugerir correcciones y metadatos. |
 | SLEEVE | Lee el nombre sin cargar el audio, permite hasta tres artistas y elige el formato de la portada. Gemini genera el prompt y la imagen. Comparte la portada con DROPKIT y STAMP durante la sesión. |
 | STAMP | Crea una copia etiquetada, importa datos de DROPKIT y portadas de SLEEVE. MP3 admite portada incrustada y WAV tiene exportación complementaria en JSON. |

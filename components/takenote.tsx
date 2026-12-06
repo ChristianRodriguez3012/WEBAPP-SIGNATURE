@@ -1,21 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { basename, download, media, request, textFile } from "../lib/client-media";
+import { basename, download, request, textFile } from "../lib/client-media";
 import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
 import { cleanLrc, formatMark, hasLineTime, lyricLanguages, parseLyrics } from "../lib/lyrics";
-import { MiB, type defaults } from "../lib/limits";
+import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 import { usePlayback } from "./playback-context";
-import { GeminiSetup } from "./studio-ui";
+import type { LocalTranscription } from "../lib/takenote/transcription";
 
-export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof defaults; geminiReady: boolean; localMedia: boolean }) {
+export function Takenote({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
   const playback = usePlayback();
   const [audio, setAudio] = useState<File>();
-  const [duration, setDuration] = useState(0);
   const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
-  const [consent, setConsent] = useState(false);
-  const [precision, setPrecision] = useState("line");
+  const [transcription, setTranscription] = useState<LocalTranscription>();
   const [language, setLanguage] = useState("auto");
   const [mode, setMode] = useState<"lyrics" | "edit" | "notes">("lyrics");
   const [time, setTime] = useState(0);
@@ -54,62 +52,50 @@ export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof d
     return () => cancelAnimationFrame(animation);
   }, [playing]);
 
-  function changeAudio(file: File, seconds?: number) {
+  function changeAudio(file: File) {
     setAudio(file);
-    setDuration(seconds ?? 0);
-    setConsent(false);
+    setTranscription(undefined);
+    setValues(emptyFields(transcriptionLabels));
     setTime(0);
     setPlaying(false);
   }
 
   async function transcribe() {
-    if (!audio || !consent) throw new Error("Selecciona un audio y autoriza el envío.");
+    if (!audio) throw new Error("Selecciona un audio.");
     const form = new FormData();
-    if (audio.size > limits.transcription * MiB) {
-      if (localMedia) {
-        const compact = await (await media("prepare", audio)).blob();
-        form.set("audio", compact, "voz.mp3");
-      } else {
-        const { prepareBrowserTranscription } = await import("../lib/browser-transcription");
-        const compact = await prepareBrowserTranscription(audio, duration, limits.transcription * MiB);
-        form.set("audio", compact, "voz.wav");
-      }
-    } else form.set("audio", audio);
-    form.set("consent", "yes");
+    form.set("audio", audio);
     form.set("language", language);
-    form.set("precision", precision);
-    const result: { values: Fields; notice: string } = await (await request("ai", form)).json();
-    if (result.values.lyrics.trim()) {
-      setValues(result.values);
-      setMode("lyrics");
-    } else {
-      setValues(previous => ({ ...previous, language: previous.language || result.values.language,
-        notes: [previous.notes, result.values.notes].filter(Boolean).join("\n") }));
-    }
-    return result.notice || "Letra lista. Puedes ajustar las marcas de Gemini en el editor.";
+    const result: LocalTranscription = await (await request("takenote", form)).json();
+    if (!result.lines.length) return "El motor local no encontró palabras en este audio.";
+    setTranscription(result);
+    setValues({
+      language: result.language,
+      lyrics: result.lines.map(line => line.words.map(word => word.text).join(" ")).join("\n"),
+      lrc: result.lines.map(({ words }) => "[" + formatMark(words[0].start) + "]" +
+        words.map(word => "<" + formatMark(word.start) + ">" + word.text).join(" ")).join("\n"),
+      notes: "",
+    });
+    setMode("lyrics");
+    return "Letra lista · " + (result.device === "cuda" ? "GPU" : "CPU");
   }
 
   return <div className="takenote-layout">
     <div className="stack">
       <Panel title="Transcribir un audio">
-        <FilePicker label="Seleccionar audio" kind="audio" limit={limits.audio} durationLimit={limits.duration} file={audio} disabled={job.busy} onFile={changeAudio} />
+        <FilePicker label="Seleccionar audio" kind="audio" limit={localMedia ? 4095 : limits.audio} file={audio} disabled={job.busy} onFile={changeAudio} />
         {audioUrl && <div className="transport">
           <audio src={audioUrl} controls ref={player} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
             onSeeking={() => playback?.pauseMonitor()} onSeeked={event => setTime(event.currentTarget.currentTime)} />
           <span className="timecode">{formatMark(time)}</span>
         </div>}
         <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value)}>
-          {Object.entries(lyricLanguages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {Object.entries(lyricLanguages).filter(([key]) => ["auto", "es", "en"].includes(key)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></Field>
-        {geminiReady ? <>
-          <Field label="Sincronización"><select disabled={job.busy} value={precision} onChange={event => setPrecision(event.target.value)}>
-            <option value="line">Por línea · menos marcas</option><option value="word">Por palabra · más detalle</option>
-          </select></Field>
-          <label className="check"><input type="checkbox" disabled={job.busy || !audio} checked={consent} onChange={event => setConsent(event.target.checked)} />
-            Autorizo enviar a Gemini el audio de transcripción{audio && audio.size > limits.transcription * MiB ? " como copia ligera creada en mi equipo" : ""}.</label>
-          <button className="primary" disabled={job.busy || !audio || !consent}
-            onClick={() => job.run("Preparando audio y marcas de tiempo…", transcribe)}>Transcribir</button>
-        </> : <GeminiSetup />}
+        {localMedia ? <>
+          <p>Por ahora, selecciona una pista vocal aislada para transcribirla en tu equipo.</p>
+          <button className="primary" disabled={job.busy || !audio}
+            onClick={() => job.run("Transcribiendo con Faster-Whisper…", transcribe)}>Transcribir en local</button>
+        </> : <p>Abre SIGNATURE en tu equipo para transcribir. Puedes editar una letra aquí.</p>}
         <Status {...job} />
       </Panel>
     </div>
@@ -154,7 +140,7 @@ export function Takenote({ limits, geminiReady, localMedia }: { limits: typeof d
       </div>}
       {mode === "notes" && <div className="lyric-editor">
         <CodeFields labels={{ language: "Idioma detectado", notes: "Observaciones" }} values={values} update={setValues} readOnly={job.busy} />
-        <p>Las marcas de Gemini son aproximadas y se pueden corregir.</p>
+        {transcription && <p>{transcription.lines.reduce((total, line) => total + line.words.length, 0)} palabras detectadas. Las marcas iniciales se pueden corregir en el editor.</p>}
       </div>}
       </div>
       <footer className="lyric-footer">

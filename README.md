@@ -77,3 +77,19 @@ CHOPPER procesa en el navegador, con un máximo de 160 MiB de PCM flotante de en
 En KEYSCAN, activa el metrónomo y el modo inteligente, y pulsa **Abrir en HARMONY**. Elige el compás inicial para analizar hasta ocho compases. **Detectar bajo** estima una línea monofónica, une las notas repetidas en duraciones sostenidas y conserva los silencios que detecta. La escucha y el MIDI usan la misma rejilla de 1/16 y el BPM de prueba elegido en KEYSCAN. El MIDI empieza en el primer compás seleccionado.
 
 La detección se ejecuta en el navegador y funciona sin Gemini. Es más fiable con un bajo definido que en una mezcla con graves superpuestos. Los modos Acordes, Arreglos y Transcripción completa quedan pendientes.
+
+### TAKENOTE en local
+
+Instala Python 3.12 y FFmpeg (incluido `ffprobe`). En PowerShell, desde la carpeta del proyecto:
+
+```powershell
+py -3.12 -m venv .venv-takenote
+.\.venv-takenote\Scripts\python.exe -m pip install -r scripts/takenote-requirements.txt
+.\.venv-takenote\Scripts\python.exe -c "from faster_whisper.utils import download_model; download_model('small', output_dir='models/faster-whisper-small')"
+```
+
+La descarga inicial del modelo multilingüe Small requiere conexión. Una vez instalado, abre
+`start-local.bat` y selecciona una pista vocal WAV o MP3 en TAKENOTE. La transcripción se
+ejecuta en el equipo sin cuenta de Gemini. Cuando CTranslate2 no puede usar CUDA, el motor
+usa CPU con INT8. Usa `TAKENOTE_WHISPER_MODEL` para indicar la carpeta de un modelo compatible
+y `TAKENOTE_PYTHON` para indicar otro ejecutable Python con las dependencias instaladas.
