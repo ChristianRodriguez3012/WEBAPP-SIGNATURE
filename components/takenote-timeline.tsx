@@ -102,7 +102,7 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
       const end = Math.round((previous.end + start - word.time) * 1000) / 1000;
       return [{ line: newIndex, word: index, start, text: word.text, end }];
     });
-    if (moved.some(item => duration > 0 && item.end > duration + 0.000001)) {
+    if (moved.some(item => duration > 0 && item.end > Math.round(duration * 1000) / 1000)) {
       setError("El final de una palabra saldría del audio.");
       return;
     }

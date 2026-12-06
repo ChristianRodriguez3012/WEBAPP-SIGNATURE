@@ -52,6 +52,8 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const player = useRef<HTMLAudioElement>(null);
   const stemPlayers = useRef(new Map<string, HTMLAudioElement>());
   const activeRef = useRef<HTMLButtonElement>(null);
+  const [sourceEditorOpen, setSourceEditorOpen] = useState(false);
+  const [largeArtwork, setLargeArtwork] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const job = useJob();
   const channels = useMemo(() => [
@@ -359,6 +361,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
 
 
   const immersive = mode === "lyrics" && !!audioUrl;
+  const workspaceView = mode === "edit" || mode === "timeline";
   function seekTrack(seconds: number) {
     if (!player.current) return;
     playback?.pauseMonitor();
@@ -366,14 +369,17 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     setTime(player.current.currentTime);
   }
 
-  return <div className="takenote-layout" data-live={immersive || undefined} data-cover={!!coverUrl || undefined}
+  return <div className="takenote-layout" data-live={immersive || undefined} data-workspace={workspaceView || undefined} data-cover={!!coverUrl || undefined}
     style={coverUrl ? {
       "--takenote-cover": `url("${coverUrl}")`,
       "--takenote-accent": coverColor?.url === coverUrl ? `hsl(${coverColor.hue} 72% 77%)` : undefined,
     } as CSSProperties : undefined}>
     <div className="stack">
-        {audio && mode === "lyrics" && <div className="takenote-track">
-          {coverUrl && <div className="takenote-artwork" role="img" aria-label="Portada de la canción" />}
+        {audio && (mode === "lyrics" || workspaceView) && <div className="takenote-track" data-large-artwork={largeArtwork || undefined}>
+          {coverUrl && (workspaceView ?
+            <button type="button" className="takenote-artwork" aria-pressed={largeArtwork}
+              aria-label={largeArtwork ? "Reducir portada" : "Ampliar portada"} onClick={() => setLargeArtwork(value => !value)} /> :
+            <div className="takenote-artwork" role="img" aria-label="Portada de la canción" />)}
           <strong>{facts?.title || name}</strong>
           {facts?.artist && <span>{facts.artist}</span>}
         </div>}
@@ -415,7 +421,33 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
             </div>
           </div> : <span className="timecode">{formatMark(time)}</span>}
         </div>}
-        <details className="takenote-project-settings" open={!immersive || undefined}>
+        {workspaceView && <section className="takenote-workspace-controls" aria-label="Capas y confianza">
+        {mode === "edit" && editorTracks.length > 1 && <label className="takenote-layer-picker">Capa de edición
+          <select value={visibleTrack} onChange={event => {
+            const value = event.target.value;
+            setEditorTrack(isVocalTrack(value) ? value : "all");
+            setWordEdit(undefined);
+            setWordEditError("");
+          }}>
+            <option value="all">Todas las capas</option>
+            {editorTracks.map(track => <option key={track} value={track}>{trackLabels[track]}</option>)}
+          </select>
+        </label>}
+        {(mode === "edit" || mode === "timeline") && transcription && <fieldset className="takenote-confidence-filters">
+          <legend>Confianza por palabra</legend>
+          {confidenceBands.map(band => <label key={band.id} className="check" data-confidence={band.id}>
+            <input type="checkbox" checked={confidenceFilters.includes(band.id)} onChange={event => {
+              const checked = event.target.checked;
+              setConfidenceFilters(previous => checked ? [...previous, band.id] : previous.filter(item => item !== band.id));
+            }} />{band.label}
+          </label>)}
+        </fieldset>}
+          {lines.length > 0 && <dl className="takenote-workspace-counts">
+            <div><dt>Líneas</dt><dd>{lines.length}</dd></div>
+            <div><dt>Marcas de palabra</dt><dd>{lines.reduce((total, line) => total + line.words.filter(word => word.time !== null).length, 0)}</dd></div>
+          </dl>}
+        </section>}
+        <details className="takenote-project-settings" open={(!audio || (!immersive && !workspaceView)) || undefined}>
           <summary>{immersive ? "Archivo y transcripción" : "Transcribir un audio"}</summary>
           <div className="stack">
             {localMedia && <div className="segmented" aria-label="Formato del proyecto">
@@ -487,26 +519,6 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
-      {mode === "edit" && editorTracks.length > 1 && <label className="takenote-layer-picker">Capa de edición
-        <select value={visibleTrack} onChange={event => {
-          const value = event.target.value;
-          setEditorTrack(isVocalTrack(value) ? value : "all");
-          setWordEdit(undefined);
-          setWordEditError("");
-        }}>
-          <option value="all">Todas las capas</option>
-          {editorTracks.map(track => <option key={track} value={track}>{trackLabels[track]}</option>)}
-        </select>
-      </label>}
-      {(mode === "edit" || mode === "timeline") && transcription && <fieldset className="takenote-confidence-filters">
-        <legend>Confianza por palabra</legend>
-        {confidenceBands.map(band => <label key={band.id} className="check" data-confidence={band.id}>
-          <input type="checkbox" checked={confidenceFilters.includes(band.id)} onChange={event => {
-            const checked = event.target.checked;
-            setConfidenceFilters(previous => checked ? [...previous, band.id] : previous.filter(item => item !== band.id));
-          }} />{band.label}
-        </label>)}
-      </fieldset>}
       {mode === "timeline" && <TakenoteTimeline cues={exportProject.lines} tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
         highlight={(track, start, text) => {
           const band = wordConfidence(track, start, text);
@@ -570,7 +582,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         }) : <div className="lyric-empty">
           <h2>Letra sincronizada</h2>
           <p>Carga un audio o pega la letra para empezar.</p>
-          <button onClick={() => { playback?.pauseMonitor(); setMode("edit"); }}>Pegar letra</button>
+          <button onClick={() => { playback?.pauseMonitor(); setMode("edit"); setSourceEditorOpen(true); }}>Pegar letra</button>
         </div>}
       </div>}
       {mode === "edit" && <div className="lyric-editor">
@@ -601,11 +613,15 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           <button type="button" onClick={() => setWordEdit(undefined)}>Cancelar edición</button>
           {wordEditError && <p role="alert">{wordEditError}</p>}
         </form>}
-        <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={editValues} readOnly={job.busy} />
-        <div className="actions"><button disabled={job.busy} onClick={() => editValues({
-          ...values, lrc: values.lrc + (values.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
-        })}>Añadir marca a {formatMark(time)}</button></div>
-        <p>Usa [mm:ss.xx] para una línea y &lt;mm:ss.xx&gt; delante de una palabra. Puedes abrir el reproductor para revisar los cambios.</p>
+        <details className="takenote-source-editor" open={sourceEditorOpen}
+          onToggle={event => setSourceEditorOpen(event.currentTarget.open)}>
+          <summary>Letra y marcas LRC</summary>
+          <CodeFields labels={{ lyrics: "Letra", lrc: "Tiempos y palabras" }} values={values} update={editValues} readOnly={job.busy} />
+          <div className="actions"><button disabled={job.busy} onClick={() => editValues({
+            ...values, lrc: values.lrc + (values.lrc ? "\n" : "") + "[" + formatMark(time) + "]",
+          })}>Añadir marca a {formatMark(time)}</button></div>
+          <p>Usa [mm:ss.xx] para una línea y &lt;mm:ss.xx&gt; delante de una palabra. Puedes abrir el reproductor para revisar los cambios.</p>
+        </details>
       </div>}
       {mode === "notes" && <div className="lyric-editor">
         <CodeFields labels={{ language: "Idioma detectado", notes: "Observaciones" }} values={values} update={editValues} readOnly={job.busy} />
