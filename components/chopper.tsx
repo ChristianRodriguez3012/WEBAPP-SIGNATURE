@@ -1,16 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Waveform } from "../lib/beat-grid";
+import type { BeatGridInput } from "../lib/beat-grid";
 import { basename, download } from "../lib/client-media";
 import { Field, Panel, Status, useBlobUrl, useJob } from "./common";
 import { KeyscanWaveform } from "./keyscan-waveform";
 
-export type ChopperInput = {
-  file: File; marks: number[]; bpm: number; meter: number; duration: number; waveform: Waveform;
-};
-
-export function Chopper({ input, openKeyscan }: { input?: ChopperInput; openKeyscan: () => void }) {
+export function Chopper({ input, openKeyscan }: { input?: BeatGridInput; openKeyscan: () => void }) {
   if (!input) return <Panel title="Prepara la rejilla en KEYSCAN">
     <p>Analiza el audio, activa los dos metrónomos y pulsa «Abrir en CHOPPER». Así llegarás con el archivo y sus marcas de compás listos para revisar.</p>
     <button type="button" className="primary" onClick={openKeyscan}>Ir a KEYSCAN</button>
@@ -18,7 +14,7 @@ export function Chopper({ input, openKeyscan }: { input?: ChopperInput; openKeys
   return <ChopperSession input={input} openKeyscan={openKeyscan} />;
 }
 
-function ChopperSession({ input, openKeyscan }: { input: ChopperInput; openKeyscan: () => void }) {
+function ChopperSession({ input, openKeyscan }: { input: BeatGridInput; openKeyscan: () => void }) {
   const [marks, setMarks] = useState(input.marks);
   const [target, setTarget] = useState(String(Math.round(input.bpm * 2) / 2));
   const [selected, setSelected] = useState(0);

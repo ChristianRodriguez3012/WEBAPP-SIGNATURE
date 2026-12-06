@@ -9,15 +9,15 @@ import {
   browserMusicLimits, camelotLabel, keyLabel, keyTag, minimumMusicSeconds, notes, parseKeyTag, tempoWeights,
   type MusicAnalysis, type MusicalKey,
 } from "../lib/music-analysis";
-import type { ChopperInput } from "./chopper";
+import type { BeatGridInput } from "../lib/beat-grid";
 import { KeyscanIcon } from "./keyscan-icons";
 import { KeyscanMetronome, type TempoTrial } from "./keyscan-metronome";
 import { Field, FilePicker, Status, useJob } from "./common";
 
 export type MusicTransfer = { file: File; bpm: string; key: string; source?: string };
 
-export function Keyscan({ limits, localMedia, send, openChopper }: {
-  limits: typeof defaults; localMedia: boolean; send: (track: MusicTransfer) => void; openChopper: (input: ChopperInput) => void;
+export function Keyscan({ limits, localMedia, send, openChopper, openHarmony }: {
+  limits: typeof defaults; localMedia: boolean; send: (track: MusicTransfer) => void; openChopper: (input: BeatGridInput) => void; openHarmony: (input: BeatGridInput) => void;
 }) {
   const [track, setTrack] = useState<{ file: File; duration: number }>();
   const [result, setResult] = useState<MusicAnalysis>();
@@ -158,7 +158,7 @@ export function Keyscan({ limits, localMedia, send, openChopper }: {
     </section>
     {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
       file={track.file} bpm={tempo} trials={trials} audioStart={result?.audioStart ?? 0} waveform={result?.waveform}
-      openChopper={openChopper}
+      openChopper={openChopper} openHarmony={openHarmony}
       confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
       {hasDetails && <section className="keyscan-output" aria-label="BPM y tonalidad">
         <h2>Resultado</h2>

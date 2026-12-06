@@ -1,3 +1,5 @@
+import type { BassNote } from "./harmony-bass";
+
 const ticksPerBeat = 480;
 
 function deltaBytes(delta: number) {
@@ -39,6 +41,31 @@ export function gridMidi(beats: number[], meter: number) {
   }
   meta((beats.length - 1) * ticksPerBeat, 0x2f, []);
 
+  return midiFile(events);
+}
+
+export function bassMidi(notes: BassNote[], bpm: number, meter: number, steps: number) {
+  const cells = ticksPerBeat / 4;
+  const tempo = Math.round(60e6 / bpm);
+  const trackName = new TextEncoder().encode("HARMONY Bass");
+  const events = [
+    0, 0xff, 0x03, trackName.length, ...trackName,
+    0, 0xff, 0x58, 4, meter, 2, 24, 8,
+    0, 0xff, 0x51, 3, tempo >>> 16, (tempo >>> 8) & 0xff, tempo & 0xff,
+    0, 0xc0, 33,
+  ];
+  let end = 0;
+  for (const note of notes) {
+    events.push(...deltaBytes((note.step - end) * cells), 0x90, note.midi, 86,
+      ...deltaBytes(note.length * cells), 0x80, note.midi, 0);
+    end = note.step + note.length;
+  }
+  events.push(...deltaBytes((steps - end) * cells), 0xff, 0x2f, 0);
+  return midiFile(events);
+}
+
+function midiFile(events: number[]) {
+  const encoder = new TextEncoder();
   const bytes = new Uint8Array(22 + events.length);
   bytes.set(encoder.encode("MThd"));
   bytes.set(encoder.encode("MTrk"), 14);

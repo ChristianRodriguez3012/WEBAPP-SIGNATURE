@@ -1,5 +1,9 @@
 export type Waveform = { peaks: number[]; step: number };
 
+export type BeatGridInput = {
+  file: File; marks: number[]; bpm: number; meter: number; duration: number; waveform: Waveform;
+};
+
 export function beatIndexAt(beats: number[], time: number) {
   let low = 0;
   let high = beats.length;

@@ -5,15 +5,15 @@ import { beatIndexAt, followBeatGrid, gridTags, monitorGridTempo } from "../lib/
 import { basename, download } from "../lib/client-media";
 import { gridMidi } from "../lib/grid-midi";
 import type { MusicAnalysis } from "../lib/music-analysis";
-import type { ChopperInput } from "./chopper";
+import type { BeatGridInput } from "../lib/beat-grid";
 import { KeyscanIcon } from "./keyscan-icons";
 import { KeyscanWaveform } from "./keyscan-waveform";
 import { Field, Status, useBlobUrl, useJob } from "./common";
 
 export type TempoTrial = { bpm: number; label: string; start?: number };
 
-export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, openChopper, confirm }: {
-  file: File; trials: TempoTrial[]; bpm: number | null; audioStart: number; waveform?: MusicAnalysis["waveform"]; openChopper: (input: ChopperInput) => void; confirm: (value: number) => void;
+export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, openChopper, openHarmony, confirm }: {
+  file: File; trials: TempoTrial[]; bpm: number | null; audioStart: number; waveform?: MusicAnalysis["waveform"]; openChopper: (input: BeatGridInput) => void; openHarmony: (input: BeatGridInput) => void; confirm: (value: number) => void;
 }) {
   const url = useBlobUrl(file);
   const player = useRef<HTMLAudioElement>(null);
@@ -52,6 +52,9 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, open
   [enabled, smart, waveform, tempo, start, duration]);
   const exportJob = useJob();
   const tags = useMemo(() => gridTags(grid, meter), [grid, meter]);
+  const gridInput = waveform && tempo != null && tags.length > 1
+    ? { file, marks: tags.map(tag => tag.seconds), bpm: tempo, meter, duration, waveform }
+    : undefined;
   const tempoMonitor = smart ? monitorGridTempo(grid, position, meter) : null;
   const monitorFormat = (value?: number) => value?.toLocaleString("es", {
     minimumFractionDigits: 1, maximumFractionDigits: 1,
@@ -251,8 +254,10 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, waveform, open
         onChange={event => setClickVolume(Number(event.target.value))} /></Field>
     </div>
     {grid.length > 1 && tempo != null && <div className="actions">
-        {waveform && tags.length > 1 && <button type="button" className="primary" onClick={() =>
-          openChopper({ file, marks: tags.map(tag => tag.seconds), bpm: tempo, meter, duration, waveform })}>Abrir en CHOPPER</button>}
+        {gridInput && <>
+          <button type="button" className="primary" onClick={() => openChopper(gridInput)}>Abrir en CHOPPER</button>
+          <button type="button" onClick={() => openHarmony(gridInput)}>Abrir en HARMONY</button>
+        </>}
         <button type="button" disabled={exportJob.busy} onClick={() => exportJob.run("Preparando WAV con marcas…", async () => {
           const { exportMarkedWave } = await import("../lib/browser-wave-export");
           const output = await exportMarkedWave(file, tags.map(tag => ({ seconds: tag.seconds,

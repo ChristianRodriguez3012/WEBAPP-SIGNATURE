@@ -294,3 +294,22 @@ test("accepts dot-prefixed Gemini key formats without accepting extra pasted tex
   assert.equal(isGeminiKeyFormat("legacy-test-key_0000000000000000000"), true);
   assert.equal(isGeminiKeyFormat("token AQ.synthetic-test-key_00000000"), false);
 });
+
+test("HARMONY quantizes a changing bassline, merges notes and retains silences", async () => {
+  const { detectBass, bassRate } = await import("../lib/harmony-bass.ts");
+  const { bassMidi } = await import("../lib/grid-midi.ts");
+  const samples = Float32Array.from({ length: 6 * bassRate }, (_, index) => {
+    const time = index / bassRate;
+    const midi = time < 1 ? 33 : time < 2 ? null : time < 4 ? 36 : 40;
+    return midi == null ? 0 : 0.42 * Math.sin(2 * Math.PI * noteFrequency(midi) * time) +
+      0.1 * Math.sin(2 * Math.PI * 1200 * time);
+  });
+  const notes = detectBass(samples, [0, 2, 4, 6], 4);
+  assert.deepEqual(notes.map(note => [note.midi, note.step, note.length]), [[33, 0, 8], [36, 16, 16], [40, 32, 16]]);
+  const midi = Buffer.from(bassMidi(notes, 120, 4, 48));
+  assert.equal(midi.toString("ascii", 0, 4), "MThd");
+  assert.equal(midi.readUInt32BE(18), midi.length - 22);
+  assert.ok(midi.includes(Buffer.from([0x90, 33, 86])));
+  assert.ok(midi.includes(Buffer.from([0x87, 0x40, 0x90, 36, 86])));
+  assert.deepEqual(detectBass(new Float32Array(samples.length), [0, 2, 4, 6], 4), []);
+});

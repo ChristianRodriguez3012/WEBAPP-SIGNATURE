@@ -1,6 +1,6 @@
 # SIGNATURE
 
-Music workflow tools. Nueve herramientas para preparar beats y lanzamientos desde tu equipo.
+Music workflow tools. Diez herramientas para preparar beats y lanzamientos desde tu equipo.
 
 La interfaz usa San Francisco en Apple y también reconoce las familias locales SF Pro Text, SF Pro Display y SF Pro. En Windows usa Segoe UI cuando esas fuentes no están disponibles.
 
@@ -71,3 +71,9 @@ Las marcas son posiciones en el archivo. Su visualización depende del editor de
 En KEYSCAN, activa el metrónomo normal y el inteligente. Pulsa **Abrir en CHOPPER** cuando haya marcas de compás. Revisa una marca en la onda, mueve su posición si hace falta y escribe el BPM objetivo. **Preparar copia** ajusta los compases con solapamiento de muestras para mantener la altura. Escucha la misma marca en el original y en la copia antes de descargar el WAV. Se conserva la frecuencia de muestreo y el número de canales. Los WAV/FLAC enteros de hasta 24 bits mantienen su profundidad PCM.
 
 CHOPPER procesa en el navegador, con un máximo de 160 MiB de PCM flotante de entrada o salida por pista. Un ajuste extremo requiere revisar el BPM y la posición de las marcas. El procesado de una mezcla puede afectar transitorios en ajustes grandes.
+
+### HARMONY
+
+En KEYSCAN, activa el metrónomo y el modo inteligente, y pulsa **Abrir en HARMONY**. Elige el compás inicial para analizar hasta ocho compases. **Detectar bajo** estima una línea monofónica, une las notas repetidas en duraciones sostenidas y conserva los silencios que detecta. La escucha y el MIDI usan la misma rejilla de 1/16 y el BPM de prueba elegido en KEYSCAN. El MIDI empieza en el primer compás seleccionado.
+
+La detección se ejecuta en el navegador y funciona sin Gemini. Es más fiable con un bajo definido que en una mezcla con graves superpuestos. Los modos Acordes, Arreglos y Transcripción completa quedan pendientes.

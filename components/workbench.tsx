@@ -9,7 +9,9 @@ import { PlaybackContext } from "./playback-context";
 import { Takenote } from "./takenote";
 import { Keyscan, type MusicTransfer } from "./keyscan";
 import { GeminiProfile, GeminiProfileContext } from "./gemini-profile";
-import { Chopper, type ChopperInput } from "./chopper";
+import { Harmony } from "./harmony";
+import { Chopper } from "./chopper";
+import type { BeatGridInput } from "../lib/beat-grid";
 import { Level, Stamp } from "./audio-tools";
 import { Dealpack, IndexTool } from "./library";
 
@@ -47,6 +49,10 @@ const modules = [
     symbol: "M15 7C8 5 4 10 4 18s4 13 11 11 M21 5v26 M28 8v6m0 8v6 M10 18h8m6 0h8",
   },
   {
+    id: "harmony", name: "HARMONY", label: "Bajo a MIDI", initials: "H", color: "#c9b6ef",
+    symbol: "M7 8v20m22-20v20M7 20h22 M12 18v-6m6 6V9m6 9v-6",
+  },
+  {
     id: "index", name: "INDEX", label: "Catálogo y canal", initials: "I", color: "#74dcf4",
     // The I is the table's vertical divider capped by its top and bottom rules.
     symbol: "M7 4.5h22a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-21a3 3 0 0 1 3-3Z M8.5 9.5h19 M18 9.5v17 M8.5 26.5h19 M9 15h4.5 M9 20.8h4.5 M22.5 15H27 M22.5 20.8H27",
@@ -80,11 +86,12 @@ export default function Workbench({ limits, localMedia, geminiReady: localGemini
   const [sleeveBrief, setSleeveBrief] = useState<Fields>();
   const [track, setTrack] = useState<File>();
   const [musicTransfer, setMusicTransfer] = useState<MusicTransfer>();
-  const [chopper, setChopper] = useState<{ session: number; input: ChopperInput }>();
+  const [chopper, setChopper] = useState<{ session: number; input: BeatGridInput }>();
   const [personalGemini, setPersonalGemini] = useState(false);
   const geminiReady = personalGemini || localGeminiReady;
   const profile = useRef<HTMLDialogElement>(null);
   const openProfile = useCallback(() => profile.current?.showModal(), []);
+  const [harmony, setHarmony] = useState<{ session: number; input: BeatGridInput }>();
   const monitor = useRef<HTMLAudioElement>(null);
   const playing = useRef<HTMLMediaElement | null>(null);
   const selectAudio = useCallback((file: File) => {
@@ -118,8 +125,10 @@ export default function Workbench({ limits, localMedia, geminiReady: localGemini
     stamp: <Stamp limits={limits} imported={shared} coverFromSleeve={art} />,
     keyscan: <Keyscan limits={limits} localMedia={localMedia}
       send={analysis => { setMusicTransfer(analysis); navigate("dropkit"); }}
-      openChopper={input => { setChopper(previous => ({ session: (previous?.session ?? 0) + 1, input })); navigate("chopper"); }} />,
+      openChopper={input => { setChopper(previous => ({ session: (previous?.session ?? 0) + 1, input })); navigate("chopper"); }}
+      openHarmony={input => { setHarmony(previous => ({ session: (previous?.session ?? 0) + 1, input })); navigate("harmony"); }} />,
     chopper: <Chopper key={chopper?.session} input={chopper?.input} openKeyscan={() => navigate("keyscan")} />,
+    harmony: <Harmony key={harmony?.session} input={harmony?.input} openKeyscan={() => navigate("keyscan")} />,
     index: <IndexTool imported={shared} youtubeReady={youtubeReady} />,
     dealpack: <Dealpack limits={limits} imported={shared} localMedia={localMedia} geminiReady={geminiReady} />,
     level: <Level limits={limits} />,

@@ -18,6 +18,8 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 
 ## Validación
 
+- HARMONY Bajo recibe hasta ocho compases desde KEYSCAN, detecta una línea monofónica y exporta MIDI a 1/16. Pasaron 21 pruebas y se verificaron la transferencia, la escucha y la descarga en Chromium móvil.
+
 - TAKENOTE prepara WAV compactos en el navegador antes de enviarlos a Gemini cuando hace falta. Chromium verificó un WAV estéreo de 4:54 convertido a PCM mono de 16 kHz y la respuesta de un proveedor simulado, sin usar el endpoint de FFmpeg.
 
 - El perfil acepta claves de Google AI Studio con prefijo separado por punto. Se probó con claves ficticias tanto en el perfil como en TAKENOTE.
@@ -80,3 +82,7 @@ Rama de trabajo `signature-v1-local`. El último cambio antes de retomar fue `f6
 ## Siguiente tarea
 
 Guardar y recuperar automáticamente el borrador textual de DROPKIT, incluidos los BPM y la tonalidad aplicados desde KEYSCAN. Mantener el audio y los binarios fuera del almacenamiento del borrador. Validar una recarga, restauración de campos y el cambio explícito a otro beat sin mezclar fichas. Después queda la validación de Gemini, OAuth y el lanzador con el entorno real correspondiente.
+
+## Próximo bloque de HARMONY
+
+Añadir el modo **Acordes** con un catálogo de fórmulas comunes, acordes sostenidos en rejilla de 1/16 y bajo opcional como pista separada. Probar primero con tríadas, inversiones y progresiones sintéticas. Las mezclas completas requieren evaluación con un corpus real.
