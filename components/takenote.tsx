@@ -9,7 +9,8 @@ import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from
 import { usePlayback } from "./playback-context";
 import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
 import { compareReference, type ReferenceMatch } from "../lib/takenote/reference";
-import type { LocalTranscription } from "../lib/takenote/transcription";
+import { draftKey, readDraft, sameDraftAudio, type DraftAudio, type TakenoteDraft } from "../lib/takenote/draft";
+import type { LocalTranscription, TranscriptionLanguage } from "../lib/takenote/transcription";
 
 export function Takenote({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
   const playback = usePlayback();
@@ -17,7 +18,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [duration, setDuration] = useState(0);
   const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
   const [transcription, setTranscription] = useState<LocalTranscription>();
-  const [language, setLanguage] = useState("auto");
+  const [language, setLanguage] = useState<TranscriptionLanguage>("auto");
+  const [source, setSource] = useState<DraftAudio>();
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftStatus, setDraftStatus] = useState("");
   const [mode, setMode] = useState<"lyrics" | "edit" | "notes">("lyrics");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -31,7 +35,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const stage = useRef<HTMLDivElement>(null);
   const job = useJob();
   const audioUrl = useBlobUrl(audio);
-  const name = audio ? basename(audio.name) : "letra";
+  const name = source ? basename(source.name) : "letra";
   const lines = useMemo(() => parseLyrics(values.lrc, values.lyrics), [values.lrc, values.lyrics]);
   const exportProject: ExportProject = useMemo(() => {
     const original = new Map(transcription?.lines.map(line => [formatMark(line.words[0].start), line.words]));
@@ -90,12 +94,52 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     return () => cancelAnimationFrame(animation);
   }, [playing]);
 
+  useEffect(() => {
+    try {
+      const draft = readDraft(localStorage.getItem(draftKey));
+      if (draft) {
+        setSource(draft.source);
+        setValues(draft.values);
+        setTranscription(draft.transcription);
+        setReference(draft.reference);
+        setLanguage(draft.language);
+      }
+      setDraftReady(true);
+    } catch {
+      setDraftStatus("No se pudo recuperar el borrador local.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    try {
+      if (source || reference || Object.values(values).some(value => value.trim())) {
+        const draft: TakenoteDraft = { version: 1, source, values, transcription, reference, language };
+        localStorage.setItem(draftKey, JSON.stringify(draft));
+        setDraftStatus("Borrador guardado en este navegador");
+      } else {
+        localStorage.removeItem(draftKey);
+        setDraftStatus("");
+      }
+    } catch {
+      setDraftStatus("No se pudo guardar el borrador. Exporta la letra para conservarla.");
+    }
+  }, [draftReady, source, values, transcription, reference, language]);
+
   function changeAudio(file: File, seconds?: number) {
+    const isNew = source && !sameDraftAudio(source, file);
+    if (isNew && (reference || Object.values(values).some(value => value.trim())) &&
+      !window.confirm("¿Reemplazar el borrador actual? Exporta la letra primero si quieres conservarla.")) return;
     setAudio(file);
+    setSource({ name: file.name, size: file.size, lastModified: file.lastModified });
     setDuration(seconds ?? 0);
-    setTranscription(undefined);
-    setMatches(undefined); setReview("");
-    setValues(emptyFields(transcriptionLabels));
+    if (isNew) {
+      setTranscription(undefined);
+      setValues(emptyFields(transcriptionLabels));
+      setReference("");
+      setMatches(undefined);
+      setReview("");
+    }
     setTime(0);
     setPlaying(false);
   }
@@ -124,12 +168,13 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     <div className="stack">
       <Panel title="Transcribir un audio">
         <FilePicker label="Seleccionar audio" kind="audio" limit={localMedia ? 4095 : limits.audio} file={audio} disabled={job.busy} onFile={changeAudio} />
+        {source && !audio && <p>Vuelve a seleccionar {source.name} para escuchar el borrador.</p>}
         {audioUrl && <div className="transport">
           <audio src={audioUrl} controls ref={player} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
             onSeeking={() => playback?.pauseMonitor()} onSeeked={event => setTime(event.currentTarget.currentTime)} />
           <span className="timecode">{formatMark(time)}</span>
         </div>}
-        <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value)}>
+        <Field label="Idioma de la letra"><select disabled={job.busy} value={language} onChange={event => setLanguage(event.target.value as TranscriptionLanguage)}>
           {Object.entries(lyricLanguages).filter(([key]) => ["auto", "es", "en"].includes(key)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></Field>
         <details>
@@ -167,7 +212,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
             setCopyState("Copiado");
           } catch { setCopyState("Abre Editar letra para copiar manualmente."); }
         }}>Copiar todo</button>
-        <span role="status" className="copy-feedback">{copyState}</span>
+        <span role="status" className="copy-feedback">{copyState || draftStatus}</span>
       </header>
       <div className={mode === "edit" ? "lyric-body with-editor" : "lyric-body"}>
       {mode !== "notes" && <div className="lyric-stage" ref={stage}>
