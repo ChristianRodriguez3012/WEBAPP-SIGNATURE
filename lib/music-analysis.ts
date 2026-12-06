@@ -15,7 +15,7 @@ const profiles = {
 export type MusicalKey = { root: number; mode: keyof typeof profiles };
 type Stability = "clara" | "orientativa";
 export type MusicAnalysis = {
-  tempo: { bpm: number; stability: Stability } | null;
+  tempo: { bpm: number; stability: Stability; alternateBpm?: number } | null;
   key: (MusicalKey & { stability: Stability }) | null;
   alternateKey: MusicalKey | null;
   chroma: number[];
@@ -213,11 +213,30 @@ function detectTempo(regions: Float32Array[]): MusicAnalysis["tempo"] {
   if (!bestLag || center < 0.15 ||
       center - Math.max(correlations[bestLag - 5] || 0, correlations[bestLag + 5] || 0) < 0.055) return null;
 
-  const left = correlations[bestLag - 1], right = correlations[bestLag + 1];
-  const curve = left - 2 * center + right;
-  const correction = curve < 0 ? 0.5 * (left - right) / curve : 0;
-  const bpm = Math.round(600 * rate / (bestLag + correction)) / 10;
-  return { bpm, stability: center >= 0.4 ? "clara" : "orientativa" };
+  function refine(lag: number) {
+    const left = correlations[lag - 1], middle = correlations[lag], right = correlations[lag + 1];
+    const curve = left - 2 * middle + right;
+    const offset = curve < 0 ? 0.5 * (left - right) / curve : 0;
+    return Math.round(600 * rate / (lag + offset)) / 10;
+  }
+
+  // A competing 3:2 pulse needs its own onset peak and a repeat at twice its period.
+  let alternative = 0;
+  let alternativeStrength = 0;
+  for (const ratio of [2 / 3, 3 / 2]) {
+    const expected = Math.round(bestLag * ratio);
+    for (let lag = Math.max(shortLag, expected - 2); lag <= Math.min(longLag, expected + 2); lag++) {
+      const strength = correlations[lag];
+      if (strength < Math.max(0.18, center * 0.6, correlations[lag - 1], correlations[lag + 1])) continue;
+      if (Math.max(correlations[lag * 2 - 1], correlations[lag * 2], correlations[lag * 2 + 1]) < 0.18) continue;
+      if (strength > alternativeStrength) { alternative = lag; alternativeStrength = strength; }
+    }
+  }
+  return {
+    bpm: refine(bestLag),
+    stability: center >= 0.4 && !alternative ? "clara" : "orientativa",
+    ...(alternative && { alternateBpm: refine(alternative) }),
+  };
 }
 
 function correlation(vector: number[], profile: number[], root: number) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { analysisSampleRate, analyzeMusic, camelotLabel, keyTag, parseKeyTag } from "../lib/music-analysis.ts";
+import { extractName } from "../lib/fields.ts";
 
 const rate = analysisSampleRate;
 const noteFrequency = note => 440 * 2 ** ((note - 69) / 12);
@@ -73,4 +74,28 @@ test("normalizes a stated key without relying on the audio estimate", () => {
   assert.equal(camelotLabel(parseKeyTag("D menor")), "7A");
   assert.equal(keyTag(parseKeyTag("Db maj")), "C# major");
   assert.equal(parseKeyTag("open"), null);
+});
+
+test("reports a competing 3:2 pulse when both rates repeat in the audio", () => {
+  const samples = Float32Array.from({ length: rate * 22 }, (_, i) => {
+    const time = i / rate;
+    const primary = time % (60 / 72);
+    const secondary = (time + 0.12) % (60 / 108);
+    return Math.sin(primary * 320) * Math.exp(-primary * 65) +
+      0.65 * Math.sin(secondary * 320) * Math.exp(-secondary * 65);
+  });
+  const { tempo } = analyzeMusic(samples);
+  assert.ok(Math.abs(tempo.bpm - 72) < 1);
+  assert.ok(Math.abs(tempo.alternateBpm - 108) < 1);
+  assert.equal(tempo.stability, "orientativa");
+});
+
+test("extracts explicit BPM and key, including decimal tempo, from a beat filename", () => {
+  const original = extractName("d minor open 108 bpm entolao.mp3");
+  assert.equal(original.bpm, "108");
+  assert.equal(keyTag(parseKeyTag(original.key)), "D minor");
+  assert.equal(extractName("Pulso | BPM 107,9.wav").bpm, "107.9");
+  assert.equal(extractName("Pulso_107.9bpm.wav").bpm, "107.9");
+  assert.equal(extractName("Pulso 2026.wav").bpm, "");
+  assert.equal(extractName("Pulso 808bpm.wav").bpm, "");
 });

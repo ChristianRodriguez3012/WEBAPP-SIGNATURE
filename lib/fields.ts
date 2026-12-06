@@ -21,10 +21,13 @@ export function extractName(name: string): Fields {
   const typeBeat = first.match(/^(.+?)\s+type\s*beat(?:\s*[-–—]\s*(.+))?$/i);
   const references = base.match(/(?:refs?|referencias)\s*:\s*([^|]+)/i)?.[1].trim() ||
     typeBeat?.[1].split(/\s+(?:x|×|&|feat\.?|ft\.?)\s+/i).map(artist => artist.trim()).join(", ") || "";
+  const bpmText = base.match(/(?<![\d.,])\b(\d{2,3}(?:[.,]\d+)?)\s*bpm\b/i)?.[1] ??
+    base.match(/\bbpm\s*[:=-]?\s*(\d{2,3}(?:[.,]\d+)?)(?![\d.,])\b/i)?.[1];
+  const bpm = Number(bpmText?.replace(",", "."));
   return {
     ...emptyFields(metadataLabels),
     title: (typeBeat?.[2] || first).trim(),
-    bpm: base.match(/\b(\d{2,3})\s*bpm\b/i)?.[1] ?? base.match(/\bbpm\s*[:=-]?\s*(\d{2,3})\b/i)?.[1] ?? "",
+    bpm: bpm >= 20 && bpm <= 400 ? String(bpm) : "",
     key: base.match(/\b([A-G][#♯b♭]?\s*(?:minor|major|min|maj|menor|mayor))\b/i)?.[1] ?? base.match(/\b([A-G][#♯b♭]?m)\b/i)?.[1] ?? "",
     artist: base.match(/(?:artista|artist|productor|producer)\s*:\s*([^|]+)/i)?.[1].trim() ?? "",
     references,
