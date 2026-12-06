@@ -99,10 +99,10 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
       if (word.time === null || start === null) return [];
       const previous = cues[oldIndex]?.words?.find(item => item.start === word.time && item.text === word.text.trim());
       if (!previous) return [];
-      const end = Math.round((previous.end + start - word.time) * 1000) / 1000;
-      return [{ line: newIndex, word: index, start, text: word.text, end }];
+      const end = start === word.time ? previous.end : Math.round((previous.end + (start - word.time)) * 1000) / 1000;
+      return [{ line: newIndex, word: index, start, text: word.text, end, shifted: start !== word.time }];
     });
-    if (moved.some(item => duration > 0 && item.end > Math.round(duration * 1000) / 1000)) {
+    if (moved.some(item => item.shifted && duration > 0 && item.end > duration + 0.0005001)) {
       setError("El final de una palabra saldría del audio.");
       return;
     }
@@ -251,8 +251,8 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
       </div>
       {line.words.map((word, index) => word.time === null || (selectedWord !== undefined && selectedWord !== index) ? null : <div className="actions" key={index}>
         <span>{word.text} · {preciseMark(word.time)}</span>
-        <button disabled={disabled} aria-label={`Adelantar ${word.text.trim()} 10 ms`} onClick={() => nudge(-0.01)}>−10 ms</button>
-        <button disabled={disabled} aria-label={`Retrasar ${word.text.trim()} 10 ms`} onClick={() => nudge(0.01)}>+10 ms</button>
+        <button disabled={disabled} aria-label={`Adelantar ${word.text.trim()} 10 ms`} onClick={() => nudge(-0.01, index)}>−10 ms</button>
+        <button disabled={disabled} aria-label={`Retrasar ${word.text.trim()} 10 ms`} onClick={() => nudge(0.01, index)}>+10 ms</button>
       </div>)}
       {selectedWord !== undefined && (() => {
         const word = line.words[selectedWord];
