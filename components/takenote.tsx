@@ -16,6 +16,7 @@ import { compareReference, type ReferenceMatch } from "../lib/takenote/reference
 import { lyricHistory, lyricHistoryReducer } from "../lib/takenote/history";
 import { draftKey, readDraft, sameDraftAudio, type DraftAudio, type TakenoteDraft } from "../lib/takenote/draft";
 import { multitrackSlots, trackLabels } from "../lib/takenote/tracks";
+import { readWordEnds, wordEndKey } from "../lib/takenote/word-ends";
 import type { LocalTranscription, TranscriptionLanguage } from "../lib/takenote/transcription";
 
 export function Takenote({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
@@ -74,6 +75,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     return () => { current = false; };
   }, [audio]);
   const lines = useMemo(() => parseLyrics(values.lrc, values.lyrics), [values.lrc, values.lyrics]);
+  const wordEnds = useMemo(() => readWordEnds(values.wordEnds), [values.wordEnds]);
   const exportProject: ExportProject = useMemo(() => {
     const original = new Map<string, NonNullable<LocalTranscription["lines"][number]["words"]>[]>();
     for (const line of transcription?.lines ?? []) {
@@ -96,17 +98,19 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
           if (word.time === null) return [];
           const match = source?.[position];
           const next = line.words[position + 1]?.time ?? end;
-          const wordEnd = match && formatMark(match.start) === formatMark(word.time + 0.000001) ? match.end : next;
+          const naturalEnd = match && formatMark(match.start) === formatMark(word.time + 0.000001) ? match.end : next;
+          const wordEnd = wordEnds[wordEndKey(index, position, word.time, word.text)] ?? naturalEnd;
           return wordEnd !== undefined && wordEnd >= word.time
             ? [{ text: word.text.trim(), start: word.time, end: wordEnd }] : [];
         });
         return {
-          track, start: line.time ?? undefined, end, words,
+          track, start: line.time ?? undefined,
+          end: words.at(-1)?.end ?? end, words,
           text: line.words.map(word => word.text).join("").trim(),
         };
       }),
     };
-  }, [duration, facts, lines, name, transcription, values.language]);
+  }, [duration, facts, lines, name, transcription, values.language, wordEnds]);
   function downloadLyrics(format: ExportFormat) {
     return job.run("Preparando exportación…", () => {
       const project = { ...exportProject, lines: format === "txt" && values.lyrics.trim()
@@ -356,7 +360,10 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
         </label>)}
       </fieldset>}
       {mode === "timeline" && <TakenoteTimeline cues={exportProject.lines} tracks={channels} fullMix={inputMode === "full-mix"} duration={duration} time={time} lrc={values.lrc}
-        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc }, false)} seek={seconds => {
+        loop={loop} setLoop={setLoop} disabled={job.busy} onEdit={lrc => editValues({ ...values, lrc }, false)}
+        onWordEnd={(line, word, start, text, end) => editValues({
+          ...values, wordEnds: JSON.stringify({ ...wordEnds, [wordEndKey(line, word, start, text)]: end }),
+        }, false)} seek={seconds => {
           playback?.pauseMonitor();
           if (player.current) player.current.currentTime = Math.min(duration, seconds);
           setTime(seconds);

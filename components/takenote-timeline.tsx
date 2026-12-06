@@ -17,9 +17,10 @@ function preciseMark(seconds: number) {
     String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(ms % 1000).padStart(3, "0");
 }
 
-export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, seek, onEdit, loop, setLoop, disabled }: {
+export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, seek, onEdit, onWordEnd, loop, setLoop, disabled }: {
   cues: ExportLine[]; tracks: TimelineTrack[]; fullMix: boolean; duration: number; time: number; lrc: string; seek: (time: number) => void;
-  onEdit: (lrc: string) => void; loop?: TimeRange; setLoop: (range?: TimeRange) => void; disabled: boolean;
+  onEdit: (lrc: string) => void;
+  onWordEnd: (line: number, word: number, start: number, text: string, end: number) => void; loop?: TimeRange; setLoop: (range?: TimeRange) => void; disabled: boolean;
 }) {
   const [waves, setWaves] = useState(new Map<File, Wave>());
   const cache = useRef(new WeakMap<File, Promise<Wave>>());
@@ -102,6 +103,26 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
     }]).map(region => ({ ...region, row: item.row, track: cue?.track ?? "lead-1" }));
   });
 
+  function changeEnd(wordIndex: number, delta: number) {
+    if (!line) return;
+    const index = lines.indexOf(line);
+    const word = line.words[wordIndex];
+    if (word?.time == null) return;
+    const cue = cues[index];
+    const current = cue?.words?.find(item => item.start === word.time && item.text === word.text.trim());
+    if (!current) return;
+    const end = Math.round((current.end + delta) * 1000) / 1000;
+    const nextWord = line.words.slice(wordIndex + 1).find(item => item.time !== null)?.time;
+    const nextLine = cues.slice(index + 1).find(item => item.track === cue.track && item.start !== undefined)?.start;
+    const upper = Math.min(duration || Infinity, nextWord ?? nextLine ?? Infinity);
+    if (end <= word.time || end > upper + 0.000001) {
+      setError("El final debe quedar después del inicio y antes de la siguiente marca de la pista o del final del audio.");
+      return;
+    }
+    setError("");
+    onWordEnd(index, wordIndex, word.time, word.text, end);
+  }
+
   function choose(row: number, seconds: number, wordIndex?: number) {
     setSelected(row);
     setSelectedWord(wordIndex);
@@ -173,6 +194,15 @@ export function TakenoteTimeline({ cues, tracks, fullMix, duration, time, lrc, s
         <button disabled={disabled} aria-label={`Adelantar ${word.text.trim()} 10 ms`} onClick={() => nudge(-0.01)}>−10 ms</button>
         <button disabled={disabled} aria-label={`Retrasar ${word.text.trim()} 10 ms`} onClick={() => nudge(0.01)}>+10 ms</button>
       </div>)}
+      {selectedWord !== undefined && (() => {
+        const word = line.words[selectedWord];
+        const timing = cues[lines.indexOf(line)]?.words?.find(item => item.start === word?.time && item.text === word?.text.trim());
+        return timing && <div className="actions">
+          <span>Final de {word.text.trim()} · {preciseMark(timing.end)}</span>
+          <button disabled={disabled} aria-label="Acortar final 10 ms" onClick={() => changeEnd(selectedWord, -0.01)}>−10 ms</button>
+          <button disabled={disabled} aria-label="Extender final 10 ms" onClick={() => changeEnd(selectedWord, 0.01)}>+10 ms</button>
+        </div>;
+      })()}
       {error && <p role="alert">{error}</p>}
     </div>}
   </section>;
