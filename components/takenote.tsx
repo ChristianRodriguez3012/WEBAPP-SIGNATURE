@@ -3,15 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { basename, download, request, textFile } from "../lib/client-media";
 import { emptyFields, transcriptionLabels, type Fields } from "../lib/fields";
-import { cleanLrc, formatMark, hasLineTime, lyricLanguages, parseLyrics } from "../lib/lyrics";
+import { formatMark, lyricLanguages, parseLyrics } from "../lib/lyrics";
 import { type defaults } from "../lib/limits";
 import { CodeFields, Field, FilePicker, Panel, Status, useBlobUrl, useJob } from "./common";
 import { usePlayback } from "./playback-context";
+import { exportFilename, exportFormats, exportLyrics, exportLyricsZip, type ExportFormat, type ExportProject } from "../lib/takenote/exports";
 import type { LocalTranscription } from "../lib/takenote/transcription";
 
 export function Takenote({ limits, localMedia }: { limits: typeof defaults; localMedia: boolean }) {
   const playback = usePlayback();
   const [audio, setAudio] = useState<File>();
+  const [duration, setDuration] = useState(0);
   const [values, setValues] = useState(() => emptyFields(transcriptionLabels));
   const [transcription, setTranscription] = useState<LocalTranscription>();
   const [language, setLanguage] = useState("auto");
@@ -19,6 +21,7 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [copyState, setCopyState] = useState("");
+  const [zipFormats, setZipFormats] = useState<readonly ExportFormat[]>(exportFormats);
   const player = useRef<HTMLAudioElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -26,6 +29,37 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
   const audioUrl = useBlobUrl(audio);
   const name = audio ? basename(audio.name) : "letra";
   const lines = useMemo(() => parseLyrics(values.lrc, values.lyrics), [values.lrc, values.lyrics]);
+  const exportProject: ExportProject = useMemo(() => {
+    const original = new Map(transcription?.lines.map(line => [formatMark(line.words[0].start), line.words]));
+    return {
+      name, language: values.language,
+      lines: lines.map((line, index) => {
+        const source = line.time === null ? undefined : original.get(formatMark(line.time + 0.000001));
+        const inferredEnd = lines[index + 1]?.time ?? (duration || undefined);
+        const end = source?.at(-1)?.end ?? (Number.isFinite(inferredEnd) ? inferredEnd : undefined);
+        const words = line.words.flatMap((word, position) => {
+          if (word.time === null) return [];
+          const match = source?.[position];
+          const next = line.words[position + 1]?.time ?? end;
+          const wordEnd = match && formatMark(match.start) === formatMark(word.time + 0.000001) ? match.end : next;
+          return wordEnd !== undefined && wordEnd >= word.time
+            ? [{ text: word.text.trim(), start: word.time, end: wordEnd }] : [];
+        });
+        return {
+          track: "lead-1", start: line.time ?? undefined, end, words,
+          text: line.words.map(word => word.text).join("").trim(),
+        };
+      }),
+    };
+  }, [duration, lines, name, transcription, values.language]);
+  function downloadLyrics(format: ExportFormat) {
+    return job.run("Preparando exportación…", () => {
+      const project = { ...exportProject, lines: format === "txt" && values.lyrics.trim()
+        ? values.lyrics.split(/\r?\n/).map(text => ({ track: "lead-1" as const, text })) : exportProject.lines };
+      download(textFile(exportLyrics(project, format)), exportFilename(name, format));
+    });
+  }
+
   const active = lines.reduce((found, line, index) => line.time !== null && line.time <= time ? index : found, -1);
 
   useEffect(() => {
@@ -52,8 +86,9 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
     return () => cancelAnimationFrame(animation);
   }, [playing]);
 
-  function changeAudio(file: File) {
+  function changeAudio(file: File, seconds?: number) {
     setAudio(file);
+    setDuration(seconds ?? 0);
     setTranscription(undefined);
     setValues(emptyFields(transcriptionLabels));
     setTime(0);
@@ -144,13 +179,28 @@ export function Takenote({ limits, localMedia }: { limits: typeof defaults; loca
       </div>}
       </div>
       <footer className="lyric-footer">
-        <button disabled={!values.lyrics.trim()} onClick={() => download(textFile(values.lyrics), name + ".txt")}>TXT ↓</button>
-        <button disabled={!values.lrc.trim() || job.busy} onClick={() => job.run("Validando marcas…", () => {
-          const lines = values.lrc.split("\n").filter(line => line.trim());
-          if (lines.some(line => !hasLineTime(line))) throw new Error("Añade una marca [mm:ss.xx] al inicio de cada línea.");
-          download(textFile(cleanLrc(values.lrc)), name + ".lrc");
-        })}>LRC ↓</button>
-        <button disabled={!/<\d{2,}:/.test(values.lrc) || job.busy} onClick={() => download(textFile(values.lrc), name + "-palabras.lrc")}>LRC por palabra ↓</button>
+        {exportFormats.map(format => <button key={format} disabled={!lines.length || job.busy}
+          onClick={() => downloadLyrics(format)}>
+          {format === "enhanced" ? "LRC por palabra" : format.toUpperCase()} ↓
+        </button>)}
+        <details>
+          <summary>Descargar ZIP</summary>
+          <fieldset disabled={job.busy}>
+            <legend>Formatos del ZIP</legend>
+            {exportFormats.map(format => <label key={format} className="check">
+              <input type="checkbox" checked={zipFormats.includes(format)} onChange={event => {
+                const checked = event.target.checked;
+                setZipFormats(previous => checked ? [...previous, format] : previous.filter(item => item !== format));
+              }} />{format === "enhanced" ? "LRC por palabra" : format.toUpperCase()}
+            </label>)}
+            <button disabled={!lines.length || !zipFormats.length} onClick={() => job.run("Preparando ZIP…", () => {
+              const zip = exportLyricsZip(exportProject, zipFormats, "all");
+              download(new Blob([new Uint8Array(zip)], { type: "application/zip" }),
+                exportFilename(name, "txt").replace(/\.txt$/, ".zip"));
+            })}>Descargar selección ↓</button>
+          </fieldset>
+        </details>
+        <small>La lectura de Enhanced LRC depende del reproductor. TTML estándar, con perfil Apple Music por validar.</small>
       </footer>
     </section>
   </div>;
