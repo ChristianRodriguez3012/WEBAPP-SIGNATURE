@@ -119,9 +119,9 @@ export function Keyscan({ limits, localMedia, send }: {
     }
   }
 
-  return <div className={hasDetails ? "release-layout keyscan-layout has-analysis" : "release-layout keyscan-layout"}>
-    <div className="stack">
-      <Panel title="Analizar un beat">
+  return <div className="keyscan-layout">
+    <Panel title="Analizar un beat">
+      <div className="keyscan-upload">
         <FilePicker label="Audio para KEYSCAN" kind="audio" file={track?.file} disabled={job.busy}
           limit={localMedia ? limits.audio : Math.min(limits.audio, browserMusicLimits.mib)}
           durationLimit={localMedia ? limits.duration : Math.min(limits.duration, browserMusicLimits.seconds)}
@@ -135,19 +135,15 @@ export function Keyscan({ limits, localMedia, send }: {
             setKeyInput("");
             setCopyFeedback("");
           }} />
-        <div className="actions">
+        <div className="keyscan-upload-action">
           <button type="button" className="primary" disabled={!track || job.busy}
             onClick={() => job.run("Buscando pulso y tonalidad…", analyze)}>Analizar audio</button>
         </div>
         {!localMedia && <small>Para audios más largos o pesados, usa SIGNATURE en tu PC.</small>}
-        <Status {...job} />
-        {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
-          file={track.file} bpm={tempo} trials={trials} audioStart={result?.audioStart ?? 0}
-          confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
-      </Panel>
-    </div>
 
-    {hasDetails && <Panel title="BPM y tonalidad">
+      </div>
+      <Status {...job} />
+      {hasDetails && <section className="keyscan-output" aria-label="BPM y tonalidad">
         <dl className="keyscan-results">
           <div>
             <dt>Tempo</dt>
@@ -160,6 +156,22 @@ export function Keyscan({ limits, localMedia, send }: {
             {keySource ? <small>{keySource}</small> : result?.key && <small>{selectedKey ? "Candidato del análisis" : "Estimación " + result.key.stability}</small>}
           </div>
         </dl>
+        {result?.tempo?.varies && <p>El pulso detectado no se repite con la misma claridad en todos los fragmentos.</p>}
+        {result?.keyVaries && <p>Distintas partes del audio apuntan a tonalidades diferentes.</p>}
+        {tempo === null && !key && <p>Prueba con un fragmento que tenga percusión o una progresión armónica más definida.</p>}
+        <div className="actions keyscan-output-actions">
+          <button type="button" disabled={tempo === null} onClick={() => copy(String(tempo))}>Copiar BPM</button>
+          <button type="button" disabled={!key} onClick={() => key && copy(keyTag(key))}>Copiar tonalidad</button>
+          <button type="button" className="primary" disabled={!track || (tempo === null && !key)}
+            onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "", source: [...new Set([bpmSource, keySource].filter(Boolean))].join(" · ") || undefined })}>Llevar a DROPKIT</button>
+        </div>
+        {copyFeedback && <p role="status">{copyFeedback}</p>}
+      </section>}
+        {track && <KeyscanMetronome key={track.file.name + track.file.lastModified + track.file.size}
+          file={track.file} bpm={tempo} trials={trials} audioStart={result?.audioStart ?? 0}
+          confirm={bpm => apply(bpm, correction?.key ?? null, "Elegido con metrónomo")} />}
+      {hasDetails && <details className="disclosure keyscan-secondary">
+        <summary>Ajustar resultado</summary>
         {!correction && detectedTempo && <div className="actions keyscan-options" role="group" aria-label="Interpretación del tempo">
           {([
             ["Mitad", Math.round(detectedTempo.bpm * 5) / 10],
@@ -210,6 +222,9 @@ export function Keyscan({ limits, localMedia, send }: {
         {correction && result && <div className="actions">
           <button type="button" onClick={() => { setCorrection(undefined); setSelectedKey(undefined); setCopyFeedback(""); }}>Volver al análisis de audio</button>
         </div>}
+      </details>}
+      {result && <details className="disclosure keyscan-secondary">
+        <summary>Detalles del análisis</summary>
         {detectedTempo?.evidence && <details className="disclosure keyscan-methods">
           <summary>Ver cómo se calculó el BPM</summary>
           <p>Los puntos miden el apoyo de cada señal. La rejilla de cuatro tiempos aporta cuando hay acentos repetidos.</p>
@@ -227,16 +242,6 @@ export function Keyscan({ limits, localMedia, send }: {
             </dl>
           </div>)}
         </details>}
-        {result?.tempo?.varies && <p>El pulso detectado no se repite con la misma claridad en todos los fragmentos.</p>}
-        {result?.keyVaries && <p>Distintas partes del audio apuntan a tonalidades diferentes.</p>}
-        {tempo === null && !key && <p>Prueba con un fragmento que tenga percusión o una progresión armónica más definida.</p>}
-        <div className="actions">
-          <button type="button" disabled={tempo === null} onClick={() => copy(String(tempo))}>Copiar BPM</button>
-          <button type="button" disabled={!key} onClick={() => key && copy(keyTag(key))}>Copiar tonalidad</button>
-          <button type="button" disabled={!track || (tempo === null && !key)}
-            onClick={() => track && send({ file: track.file, bpm: tempo === null ? "" : String(tempo), key: key ? keyTag(key) : "", source: [...new Set([bpmSource, keySource].filter(Boolean))].join(" · ") || undefined })}>Llevar a DROPKIT</button>
-        </div>
-        {copyFeedback && <p role="status">{copyFeedback}</p>}
         {track && result && track.duration > result.secondsAnalyzed + 1 && <p>Muestra analizada: {result.secondsAnalyzed} s repartidos en el archivo.</p>}
         {methods && <details className="disclosure keyscan-methods">
           <summary>Ver análisis por método</summary>
@@ -268,6 +273,7 @@ export function Keyscan({ limits, localMedia, send }: {
           ))}
         </div>
       </details> : null}
-    </Panel>}
+      </details>}
+    </Panel>
   </div>;
 }

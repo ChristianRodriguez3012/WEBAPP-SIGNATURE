@@ -275,7 +275,8 @@ video{border-radius:8px;max-height:550px}
 }
 
 .keyscan-layout {
-  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  max-width: 54rem;
+  margin-inline: auto;
 }
 .keyscan-results {
   display: grid;
@@ -284,11 +285,10 @@ video{border-radius:8px;max-height:550px}
   margin: 0 0 15px;
 }
 .keyscan-results > div {
-  padding: 13px;
-  border: 1px solid var(--line-soft);
-  border-radius: 7px;
-  background: var(--surface-deep);
+  min-width: 0;
+  padding: 2px 0;
 }
+.keyscan-results > div + div { border-left: 1px solid var(--line-soft); padding-left: 16px; }
 .keyscan-results dt {
   color: var(--muted);
   font-size: .78rem;
@@ -333,7 +333,6 @@ video{border-radius:8px;max-height:550px}
 }
 .keyscan-chroma .keyscan-tonic span { background: var(--accent); }
 .keyscan-chroma small { font: .65rem var(--mono); }
-@media (max-width: 950px) { .keyscan-layout { grid-template-columns: 1fr; } }
 
 /* A selected tool brightens its mark while the surrounding surfaces stay neutral. */
 .module .glyph {
@@ -372,7 +371,6 @@ video{border-radius:8px;max-height:550px}
 .module-work .picker:hover, .module-work .picker:focus-within {
   border-color: color-mix(in srgb, var(--accent) 52%, #555);
 }
-.keyscan-layout:not(.has-analysis) { grid-template-columns: minmax(0, 36rem); }
 .keyscan-layout .keyscan-results { margin-bottom: .8rem; }
 @media (max-width: 680px) {
   .sidebar nav { padding: 3px; }
@@ -399,3 +397,29 @@ video{border-radius:8px;max-height:550px}
 }
 .keyscan-methods dt { color: var(--muted); }
 .keyscan-methods dd { margin: 0; font-weight: 600; }
+
+.keyscan-layout .panel { padding: clamp(14px, 3vw, 28px); }
+.keyscan-upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+}
+.keyscan-upload .picker { margin: 0; }
+.keyscan-upload > small { grid-column: 1 / -1; }
+.keyscan-output { border-top: 1px solid var(--line-soft); margin-top: 18px; padding-top: 16px; }
+.keyscan-output-actions { margin-top: 14px; }
+.keyscan-output-actions .primary { margin-inline-start: auto; }
+.keyscan-metronome audio { margin: 0 0 4px; }
+.keyscan-faders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.keyscan-faders input { accent-color: var(--accent); padding: 0; }
+.keyscan-secondary > details:first-of-type { margin-top: 0; }
+@media (max-width: 520px) {
+  .keyscan-upload { grid-template-columns: 1fr; }
+  .keyscan-upload-action button { width: 100%; }
+  .keyscan-output-actions .primary { margin-inline-start: 0; flex-basis: 100%; }
+}

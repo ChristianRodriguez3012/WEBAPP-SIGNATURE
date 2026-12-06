@@ -130,33 +130,36 @@ export function KeyscanMetronome({ file, trials, bpm, audioStart, confirm }: {
         {!trials.length && <option value="">Analiza el audio para ver sugerencias</option>}
         {trials.map(option => <option key={option.bpm} value={option.bpm}>{option.bpm} BPM · {option.label}</option>)}
       </select></Field>
-      <Field label="Tiempos por compás"><select value={meter} onChange={event => setMeter(Number(event.target.value))}>
-        <option value={4}>4/4</option><option value={3}>3/4</option><option value={2}>2/4</option>
-      </select></Field>
     </div>
     <audio ref={player} src={url} controls preload="metadata" aria-label="Audio para comprobar el tempo"
       onLoadedMetadata={event => setDuration(event.currentTarget.duration)} />
-    <div className="row">
+    <div className="actions">
+      <button type="button" aria-pressed={enabled} disabled={!tempo && !enabled} onClick={() => void toggle()}>
+        Metrónomo {enabled ? "activado" : "apagado"}
+      </button>
+      <button type="button" disabled={!tempo} onClick={() => { if (tempo) confirm(tempo); }}>Usar este BPM</button>
+    </div>
+    <div className="keyscan-faders">
       <Field label={"Volumen beat · " + trackVolume + "%"}><input type="range" min={0} max={100} value={trackVolume}
         onChange={event => setTrackVolume(Number(event.target.value))} /></Field>
       <Field label={"Volumen metrónomo · " + clickVolume + "%"}><input type="range" min={0} max={100} value={clickVolume}
         onChange={event => setClickVolume(Number(event.target.value))} /></Field>
     </div>
+    <details className="disclosure">
+      <summary>Alinear compás</summary>
+      <Field label="Tiempos por compás"><select value={meter} onChange={event => setMeter(Number(event.target.value))}>
+        <option value={4}>4/4</option><option value={3}>3/4</option><option value={2}>2/4</option>
+      </select></Field>
     <div className="actions">
-      <button type="button" aria-pressed={enabled} disabled={!tempo && !enabled} onClick={() => void toggle()}>
-        Metrónomo {enabled ? "activado" : "apagado"}
-      </button>
       <button type="button" onClick={() => { if (player.current) setMarker(player.current.currentTime); }}>Marcar inicio de compás</button>
-      <button type="button" disabled={!tempo} onClick={() => { if (tempo) confirm(tempo); }}>Usar este BPM</button>
-    </div>
-    <div className="actions">
       <button type="button" onClick={() => setMarker(Math.max(audioStart, start - 0.01))}>−10 ms</button>
       <button type="button" onClick={() => setMarker(start + 0.01)}>+10 ms</button>
       {marker != null && <button type="button" onClick={() => setMarker(undefined)}>Restablecer alineación</button>}
     </div>
     <p>Marca {marker != null ? "manual" : suggestedStart != null && meter === 4 ? "estimada" : "inicial"} a {start.toFixed(3)} s{bars !== null && " · " + bars.toFixed(1) + " compases desde esa marca"}.</p>
-    <small>Reproduce aquí para comparar el beat con los clics. El primer tiempo suena más agudo.</small>
+
     {audioStart >= 0.02 && <small>Entrada audible a {audioStart.toFixed(3)} s.</small>}
+    </details>
     {message && <p role="alert">{message}</p>}
   </details>;
 }
