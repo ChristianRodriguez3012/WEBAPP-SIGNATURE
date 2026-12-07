@@ -80,12 +80,12 @@ La detección se ejecuta en el navegador y funciona sin Gemini. Es más fiable c
 
 ### TAKENOTE en local
 
-En Windows, instala Python 3.12 con el lanzador `py` y FFmpeg con `ffprobe`.
+En Windows, usa Python 3.11 o 3.12 con el lanzador `py` y FFmpeg con `ffprobe`.
 Ejecuta `install-takenote.bat` una vez. El instalador crea un entorno Python del proyecto,
 descarga Small si hace falta y comprueba que se pueda cargar en CPU INT8.
 Puedes volver a ejecutarlo si se interrumpe la instalación.
 
-La descarga inicial del modelo multilingüe Small requiere conexión. Una vez instalado, abre
+La descarga inicial del modelo multilingüe Small requiere conexión. Para GPU con CTranslate2 reciente se necesitan las bibliotecas CUDA 12 y cuDNN 9 accesibles en `PATH`. Una vez instalado, abre
 `start-local.bat` y selecciona una pista vocal WAV o MP3 en TAKENOTE. La transcripción se
 ejecuta en el equipo sin cuenta de Gemini. Cuando CTranslate2 no puede usar CUDA, el motor
 usa CPU con INT8. Usa `TAKENOTE_WHISPER_MODEL` para indicar la carpeta de un modelo compatible
@@ -97,7 +97,7 @@ Full Mix aísla las voces antes de transcribir. Usa un entorno independiente de 
 Desde PowerShell en la carpeta del proyecto:
 
 ```powershell
-py -3.12 -m venv .venv-demucs
+py -3.11 -m venv .venv-demucs
 .\.venv-demucs\Scripts\python.exe -m pip install "demucs==4.0.1" "torch==2.5.1" "torchaudio==2.5.1"
 New-Item -Force -ItemType Directory models/demucs
 Invoke-WebRequest https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th -OutFile models/demucs/955717e8-8726e21a.th
